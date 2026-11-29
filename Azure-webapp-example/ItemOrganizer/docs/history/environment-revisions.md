@@ -4,6 +4,27 @@
 
 This archive preserves earlier environment/source decisions and their dated validation. It is not the current design or a working setup guide.
 
+## November 28, 2026 - Implementation checkpoint
+
+With explicit administrator approval, installed Ubuntu-24.04 under WSL 2
+and standalone Docker Engine with Compose and Buildx. Added the paired
+Windows launchers and moved package restore to external native NuGet/npm
+configuration rather than reconstructing feed URLs.
+
+Corrected the npm authentication helper to the cross-platform
+`@microsoft/artifacts-npm-credprovider`, to be installed inside the workspace from
+the user-approved Azure Artifacts bootstrap registry. Its actual installation
+is still pending a successful image build. Updated the selected .NET 10 SDK
+to 10.0.404 and added provider integrity pins, LF checkout rules, protected
+configuration transfer and Docker-context exclusions.
+
+Real workspace builds exposed interrupted artifact transfers and CRLF
+corruption of sourced provider pins. Corrected pin line endings and added
+bounded, resumable downloads; final build and runtime acceptance remain
+pending. This work-in-progress checkpoint is committed at the user's request,
+not recorded as a completed environment. See [current status](milestone-status.md#current-revision-status-november-28-2026)
+and [validation evidence](validation-history.md#november-28-2026---revised-environment-checkpoint).
+
 ## Historical environment design and revision evidence
 
 ## Local development environment

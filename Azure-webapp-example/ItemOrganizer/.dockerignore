@@ -1,0 +1,12 @@
+.git
+.env
+web/.env.local
+**/.npmrc
+**/NuGet.Config
+**/credentials.conf
+**/node_modules
+**/bin
+**/obj
+**/TestResults
+web/playwright-report
+web/test-results

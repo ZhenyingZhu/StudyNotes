@@ -9,30 +9,25 @@ mkdir -p "$temporary/project/scripts" "$temporary/project/web" "$temporary/proje
 cp "$project/scripts/start-environment.sh" "$temporary/project/scripts/"
 cp "$project/.env.example" "$temporary/project/.env"
 cp "$project/web/.env.example" "$temporary/project/web/.env.local"
-# Legacy startup fixture, independent of the current project source manifest.
-cat > "$temporary/external/sources.conf" <<'SOURCES'
-WORKSPACE_BASE_IMAGE=mcr.microsoft.com/devcontainers/javascript-node:1-22-bookworm@sha256:0d29e5fdc64f8397cd502223e0c4679f1e60877ca0fd2db4f2e2e0028e4271af
-POSTGRES_IMAGE=docker.io/library/postgres:18.0-bookworm
-AZURITE_IMAGE=mcr.microsoft.com/azure-storage/azurite:3.35.0
-UBUNTU_APT_URI_AMD64=https://archive.ubuntu.com/ubuntu/
-UBUNTU_SECURITY_URI_AMD64=https://security.ubuntu.com/ubuntu/
-UBUNTU_APT_URI_ARM64=https://ports.ubuntu.com/ubuntu-ports/
-UBUNTU_SECURITY_URI_ARM64=https://ports.ubuntu.com/ubuntu-ports/
-DOCKER_APT_URI=https://download.docker.com/linux/ubuntu
-DOCKER_APT_KEY_URL=https://download.docker.com/linux/ubuntu/gpg
-DEBIAN_APT_URI=https://deb.debian.org/debian
-DEBIAN_SECURITY_URI=https://deb.debian.org/debian-security
-AZURE_CLI_APT_URI=https://packages.microsoft.com/repos/azure-cli/
-AZURE_CLI_KEY_URL=https://packages.microsoft.com/keys/microsoft.asc
-DOTNET_SDK_URL_AMD64=https://builds.dotnet.microsoft.com/dotnet/Sdk/10.0.100/dotnet-sdk-10.0.100-linux-x64.tar.gz
-DOTNET_SDK_URL_ARM64=https://builds.dotnet.microsoft.com/dotnet/Sdk/10.0.100/dotnet-sdk-10.0.100-linux-arm64.tar.gz
-DOTNET_EF_PACKAGE_URL=https://api.nuget.org/v3-flatcontainer/dotnet-ef/10.0.1/dotnet-ef.10.0.1.nupkg
-BICEP_URL_AMD64=https://downloads.bicep.azure.com/v0.37.4/bicep-linux-x64
-BICEP_URL_ARM64=https://downloads.bicep.azure.com/v0.37.4/bicep-linux-arm64
-NUGET_SOURCE=https://api.nuget.org/v3/index.json
-NPM_REGISTRY=https://registry.npmjs.org/
-PLAYWRIGHT_CHROMIUM_URL_AMD64=https://cdn.playwright.dev/builds/cft/153.0.8010.12/linux64/chrome-linux64.zip
-PLAYWRIGHT_CHROMIUM_URL_ARM64=https://cdn.playwright.dev/builds/cft/153.0.8010.12/linux-arm64/chrome-linux-arm64.zip
+printf '<configuration><packageSources><clear/><add key="private" value="https://feed.example/nuget/v3/index.json"/></packageSources></configuration>\n' > "$temporary/external/NuGet.Config"
+printf 'registry=https://feed.example/npm/registry/\nstrict-ssl=true\n' > "$temporary/external/.npmrc"
+chmod 600 "$temporary/external/NuGet.Config" "$temporary/external/.npmrc"
+cat > "$temporary/external/sources.conf" <<SOURCES
+NUGET_CONFIG=$temporary/external/NuGet.Config
+NPM_CONFIG=$temporary/external/.npmrc
+WORKSPACE_REGISTRY=mcr.microsoft.com
+POSTGRES_REGISTRY=docker.io
+AZURITE_REGISTRY=mcr.microsoft.com
+WORKSPACE_APT_URI=https://apt.example/debian
+WORKSPACE_APT_SECURITY_URI=https://apt.example/debian-security
+AZURE_CLI_APT_URI=https://apt.example/azure-cli/
+AZURE_CLI_SIGNING_KEY_URI=https://keys.example/microsoft.asc
+DOTNET_INSTALL_SCRIPT_URI=https://sdk.example/dotnet-install.sh
+DOTNET_INSTALL_FEED_URI=https://sdk.example/dotnet
+BICEP_RELEASE_BASE_URI=https://tools.example/bicep
+PLAYWRIGHT_DOWNLOAD_HOST=https://browser.example/
+NUGET_CREDENTIAL_PROVIDER_BASE_URI=https://tools.example/nuget-provider
+NPM_CREDENTIAL_PROVIDER_REGISTRY_URI=https://tools.example/npm/
 SOURCES
 export TEST_CALLS="$temporary/calls" TEST_STATE="$temporary/state"
 export PATH="$temporary/bin:$PATH"
@@ -125,27 +120,105 @@ run_failure() {
   pass "$scenario"
 }
 
-sources="$temporary/external/sources.conf"
+source_file="$temporary/external/sources.conf"
 run_failure no-source '--sources is required' --no-build
-cp "$sources" "$temporary/project/inside.conf"
-run_failure inside 'outside the Git repository' --sources "$temporary/project/inside.conf" --no-build
-cp "$sources" "$temporary/external/duplicate.conf"
-printf 'NPM_REGISTRY=unused\n' >> "$temporary/external/duplicate.conf"
+cp "$source_file" "$temporary/project/inside.conf"
+export TEST_SCENARIO=success
+invoke --sources "$temporary/project/inside.conf" --no-build --validate-only > "$temporary/output" 2>&1
+pass 'Project-local manifest is accepted without loading examples'
+cp "$source_file" "$temporary/external/duplicate.conf"
+printf 'NPM_CONFIG=unused\n' >> "$temporary/external/duplicate.conf"
 run_failure duplicate 'duplicate configuration key' --sources "$temporary/external/duplicate.conf" --no-build
-sed '/^NPM_REGISTRY=/d' "$sources" > "$temporary/external/missing.conf"
-run_failure missing-source 'Missing source key NPM_REGISTRY' --sources "$temporary/external/missing.conf" --no-build
+sed '/^NPM_CONFIG=/d' "$source_file" > "$temporary/external/missing.conf"
+run_failure missing-source 'Missing source key NPM_CONFIG' --sources "$temporary/external/missing.conf" --no-build
 assert_absent "$TEST_CALLS" 'pull '
-sed 's|^NPM_REGISTRY=.*|NPM_REGISTRY=https://user:password@invalid.example/|' "$sources" > "$temporary/external/unsafe.conf"
-run_failure credentials-in-url 'without credentials' --sources "$temporary/external/unsafe.conf"
+for value in 'https://registry.npmjs.org/' 'mirror.example/feed' 'user:password@mirror.example' \
+  'mirror.example?token=value' 'mirror.example#fragment' 'mirror.example:0' 'mirror.example:65536' \
+  '-mirror.example' 'mirror..example' 'mirror.example/$(touch marker)'; do
+  sed "s|^POSTGRES_REGISTRY=.*|POSTGRES_REGISTRY=$value|" "$source_file" > "$temporary/external/unsafe.conf"
+  run_failure "invalid-host: $value" 'Registry POSTGRES_REGISTRY' --sources "$temporary/external/unsafe.conf"
+  assert_absent "$TEST_CALLS" 'pull '
+done
+source "$project/scripts/start-environment.sh"
+load_sources "$source_file"
+assert_address() {
+  local expected="$1" actual
+  shift
+  actual="$(source_address "$@")"
+  [[ "$actual" == "$expected" ]] ||
+    { printf 'Expected %s, got %s\n' "$expected" "$actual" >&2; exit 1; }
+}
+assert_address https://apt.example/debian WORKSPACE_APT_URI
+assert_address https://apt.example/debian-security WORKSPACE_APT_SECURITY_URI
+assert_address https://apt.example/azure-cli/ AZURE_CLI_APT_URI
+assert_address https://keys.example/microsoft.asc AZURE_CLI_SIGNING_KEY_URI
+assert_address https://sdk.example/dotnet-install.sh DOTNET_INSTALL_SCRIPT_URI
+assert_address https://sdk.example/dotnet DOTNET_INSTALL_FEED_URI
+assert_address https://tools.example/bicep/v0.37.4/bicep-linux-x64 BICEP_RELEASE_BASE_URI v0.37.4 amd64
+assert_address https://tools.example/bicep/v0.37.4/bicep-linux-arm64 BICEP_RELEASE_BASE_URI v0.37.4 arm64
+assert_address https://browser.example/ PLAYWRIGHT_DOWNLOAD_HOST
+assert_address docker.io/library/postgres:18.0-bookworm POSTGRES_REGISTRY
+assert_address mcr.microsoft.com/azure-storage/azurite:3.35.0 AZURITE_REGISTRY
+assert_address mcr.microsoft.com/devcontainers/javascript-node:1-22-bookworm@sha256:0d29e5fdc64f8397cd502223e0c4679f1e60877ca0fd2db4f2e2e0028e4271af WORKSPACE_REGISTRY
+pass 'Native source URIs are preserved and image/artifact versions remain repository-owned'
+sed 's|^WORKSPACE_APT_URI=.*|WORKSPACE_APT_URI=https://mirror.example:8443/custom/path|; s|^POSTGRES_REGISTRY=.*|POSTGRES_REGISTRY=registry.example:5000|' \
+  "$source_file" > "$temporary/external/mirrors.conf"
+load_sources "$temporary/external/mirrors.conf"
+assert_address https://mirror.example:8443/custom/path WORKSPACE_APT_URI
+assert_address registry.example:5000/library/postgres:18.0-bookworm POSTGRES_REGISTRY
+pass 'Custom repository paths and pinned image identifiers are preserved'
+unset 'sources[WORKSPACE_APT_URI]'
+if source_address WORKSPACE_APT_URI > "$temporary/output" 2>&1; then exit 1; fi
+assert_contains "$temporary/output" 'no fallback'
+load_sources "$source_file"
+if source_address BICEP_RELEASE_BASE_URI > "$temporary/output" 2>&1; then exit 1; fi
+assert_contains "$temporary/output" 'artifact version'
+if source_address BICEP_RELEASE_BASE_URI 0.37.4 unsupported > "$temporary/output" 2>&1; then exit 1; fi
+assert_contains "$temporary/output" 'Unsupported artifact architecture'
+pass 'Resolution rejects missing sources, missing versions and unsupported architectures'
+(
+  source "$project/scripts/tool-versions.conf"
+  assert_address "https://tools.example/nuget-provider/v$NUGET_CREDENTIAL_PROVIDER_VERSION/Microsoft.linux-x64.Brokerless.NuGet.CredentialProvider.tar.gz" \
+    NUGET_CREDENTIAL_PROVIDER_BASE_URI "$NUGET_CREDENTIAL_PROVIDER_VERSION" amd64
+)
+pass 'Checked-in provider pins can be sourced and resolved by the Docker build shell'
+curl() { printf '%s\n' "$*" > "$TEST_CALLS"; }
+download BICEP_RELEASE_BASE_URI "$temporary/bicep" "" 0.37.4 arm64
+assert_contains "$TEST_CALLS" 'https://tools.example/bicep/v0.37.4/bicep-linux-arm64'
+unset -f curl
+pass 'Downloads use the resolved host and requested version'
+curl() { return 56; }
+sleep() { :; }
+if download BICEP_RELEASE_BASE_URI "$temporary/bicep" "" 0.37.4 arm64; then exit 1; else status=$?; fi
+[[ "$status" == 56 ]] || exit 1
+unset -f curl
+unset -f sleep
+pass 'Exhausted download failures propagate instead of reporting success'
+curl() {
+  local output="${@: -1}"
+  if [[ ! -s "$output" ]]; then
+    printf 'first-' > "$output"
+    return 18
+  fi
+  [[ "$*" == *'--continue-at -'* && "$(cat "$output")" == first- ]] || return 33
+  printf complete >> "$output"
+}
+sleep() { :; }
+download BICEP_RELEASE_BASE_URI "$temporary/bicep" "" 0.37.4 arm64
+[[ "$(cat "$temporary/bicep")" == first-complete ]] || exit 1
+unset -f curl sleep
+pass 'Interrupted downloads resume their partial file before replacing the destination'
 printf 'NPM_PASSWORD=synthetic-test-token\n' > "$temporary/external/credentials.conf"
 chmod 644 "$temporary/external/credentials.conf"
 export TEST_FILE_MODE=644
-run_failure permissions 'chmod 600' --sources "$sources" --credentials "$temporary/external/credentials.conf"
+chmod 644 "$temporary/external/NuGet.Config"
+run_failure permissions 'chmod 600' --sources "$source_file"
 chmod 600 "$temporary/external/credentials.conf"
+chmod 600 "$temporary/external/NuGet.Config"
 export TEST_FILE_MODE=600
-run_failure incomplete-credentials 'both username and password' --sources "$sources" --credentials "$temporary/external/credentials.conf"
-run_failure invalid-mode 'mock or live' --sources "$sources" --mode invalid
-run_failure conflicting-ca 'do not combine' --sources "$sources" --no-build --custom-ca "$sources"
+run_failure obsolete-credentials 'not --credentials' --sources "$source_file" --credentials "$temporary/external/credentials.conf"
+run_failure invalid-mode 'mock or live' --sources "$source_file" --mode invalid
+run_failure conflicting-ca 'do not combine' --sources "$source_file" --no-build --custom-ca "$source_file"
 
 for entry in \
   'engine|Cannot connect to Docker Engine' \
@@ -153,7 +226,7 @@ for entry in \
   'windows|standalone Linux Docker Engine' \
   'compose|Checking Compose v2 failed' \
   'buildx|Checking Buildx failed' \
-  'pull|Pulling configured POSTGRES_IMAGE failed' \
+  'pull|Pulling configured POSTGRES_REGISTRY failed' \
   'missing-image|Run startup without --no-build' \
   'config|Validating Compose configuration failed' \
   'up|Starting Docker services failed' \
@@ -162,18 +235,18 @@ for entry in \
   'launch|'; do
   scenario="${entry%%|*}"
   expected="${entry#*|}"
-  run_failure "$scenario" "$expected" --sources "$sources" --no-build --detach
+  run_failure "$scenario" "$expected" --sources "$source_file" --no-build --detach
   if [[ "$scenario" == restore ]]; then
     assert_absent "$TEST_CALLS" '-- migrate'
     assert_contains "$TEST_CALLS" 'rmdir'
   fi
 done
-run_failure build 'Building the local workspace image failed' --sources "$sources" --detach
+run_failure build 'Building the local workspace image failed' --sources "$source_file" --detach
 assert_absent "$TEST_CALLS" '--internal-restore'
 
-live=(--sources "$sources" --no-build --mode live --endpoint https://resource.example.invalid/
+live=(--sources "$source_file" --no-build --mode live --endpoint https://resource.example.invalid/
   --resource-name resource --resource-group group --deployment-name deployment)
-run_failure missing-live 'Live mode requires' --sources "$sources" --mode live
+run_failure missing-live 'Live mode requires' --sources "$source_file" --mode live
 run_failure no-session 'validation does not sign in' "${live[@]}" --validate-only
 assert_absent "$TEST_CALLS" ' az login '
 assert_absent "$TEST_CALLS" '--internal-stop'
@@ -191,18 +264,18 @@ assert_absent "$TEST_CALLS" '--internal-stop'
 pass 'Live login is rechecked and tenant is forwarded'
 
 export TEST_SCENARIO=success
-invoke --sources "$sources" --no-build > "$temporary/output" 2>&1
+invoke --sources "$source_file" --no-build > "$temporary/output" 2>&1
 assert_contains "$TEST_CALLS" '--internal-launch mock false'
 assert_contains "$TEST_CALLS" '--internal-stop'
 assert_absent "$TEST_CALLS" 'reset-and-seed'
 assert_absent "$TEST_CALLS" 'push '
 pass 'Foreground default owns cleanup and never resets or publishes'
-invoke --sources "$sources" --no-build --detach > "$temporary/output" 2>&1
+invoke --sources "$source_file" --no-build --detach > "$temporary/output" 2>&1
 assert_contains "$TEST_CALLS" '--internal-launch mock true'
 assert_absent "$TEST_CALLS" '--internal-stop'
 pass 'Detached success leaves servers running'
 export TEST_SCENARIO=hold-launch
-invoke --sources "$sources" --no-build > "$temporary/output" 2>&1 &
+invoke --sources "$source_file" --no-build > "$temporary/output" 2>&1 &
 driver=$!
 for attempt in {1..100}; do
   [[ ! -f "$TEST_STATE" ]] || break
@@ -226,46 +299,67 @@ pass 'Validation is non-interactive and does not restore, migrate or launch'
 cat > "$temporary/bin/dotnet" <<'MOCK'
 #!/usr/bin/env bash
 printf 'dotnet %s\n' "$*" >> "$TEST_CALLS"
-cp "$HOME/.nuget/NuGet/NuGet.Config" "$TEST_SNAPSHOT/NuGet.Config"
+while (($#)); do
+  if [[ "$1" == --configfile ]]; then cp "$2" "$TEST_SNAPSHOT/NuGet.Config"; break; fi
+  shift
+done
 [[ "${TEST_SCENARIO:-}" != backend-failure ]]
 MOCK
 cat > "$temporary/bin/pnpm" <<'MOCK'
 #!/usr/bin/env bash
 printf 'pnpm %s\n' "$*" >> "$TEST_CALLS"
-cp "$HOME/.npmrc" "$TEST_SNAPSHOT/npmrc"
+cp "$NPM_CONFIG_USERCONFIG" "$TEST_SNAPSHOT/npmrc"
 [[ "${TEST_SCENARIO:-}" != frontend-failure ]]
 MOCK
-chmod +x "$temporary/bin/dotnet" "$temporary/bin/pnpm"
+cat > "$temporary/bin/artifacts-npm-credprovider" <<'MOCK'
+#!/usr/bin/env bash
+printf 'npm-provider %s\n' "$*" >> "$TEST_CALLS"
+[[ "${TEST_SCENARIO:-}" != npm-auth-failure ]]
+MOCK
+chmod +x "$temporary/bin/dotnet" "$temporary/bin/pnpm" "$temporary/bin/artifacts-npm-credprovider"
 mkdir -p "$temporary/home" "$temporary/snapshot"
 export TEST_SNAPSHOT="$temporary/snapshot"
-printf '%s\n' 'NUGET_USERNAME=test' 'NUGET_PASSWORD=synthetic<&token' \
-  'NPM_USERNAME=test' 'NPM_PASSWORD=synthetic-test-token' > "$temporary/external/credentials.conf"
-chmod 600 "$temporary/external/credentials.conf"
-for scenario in success backend-failure frontend-failure; do
+printf '<configuration><packageSources><clear/><add key="private" value="https://feed.example/nuget/v3/index.json"/></packageSources><packageSourceCredentials><private><add key="Username" value="test"/><add key="ClearTextPassword" value="synthetic&lt;&amp;token"/></private></packageSourceCredentials></configuration>\n' > "$temporary/external/NuGet.Config"
+printf 'registry=https://feed.example/npm/registry/\n//feed.example/npm/registry/:_authToken=synthetic-test-token\n' > "$temporary/external/.npmrc"
+before="$(sha256sum "$temporary/external/NuGet.Config" "$temporary/external/.npmrc")"
+export DOTNET_EF_VERSION=10.0.1
+for scenario in success backend-failure frontend-failure npm-auth-failure; do
   : > "$TEST_CALLS"
   export TEST_SCENARIO="$scenario"
   status=0
   HOME="$temporary/home" NPM_CONFIG_REGISTRY=https://ignored.example.invalid/ \
-    bash -c 'source "$1"; cd "$2"; restore_packages "$3" "$4" "" false' \
-    bash "$project/scripts/start-environment.sh" "$temporary/project" "$sources" \
-    "$temporary/external/credentials.conf" > "$temporary/output" 2>&1 || status=$?
+    bash -c 'source "$1"; cd "$2"; restore_packages "$3" "$4" "$5" false' \
+    bash "$project/scripts/start-environment.sh" "$temporary/project" "$source_file" \
+    "$temporary/external/NuGet.Config" "$temporary/external/.npmrc" > "$temporary/output" 2>&1 || status=$?
   if [[ "$scenario" == success ]]; then [[ "$status" == 0 ]]; else [[ "$status" != 0 ]]; fi
-  assert_absent "$temporary/home/.npmrc" '_password'
-  assert_absent "$temporary/home/.nuget/NuGet/NuGet.Config" 'ClearTextPassword'
+  [[ ! -f "$temporary/home/.npmrc" && ! -f "$temporary/home/.nuget/NuGet/NuGet.Config" ]]
+  [[ "$(sha256sum "$temporary/external/NuGet.Config" "$temporary/external/.npmrc")" == "$before" ]]
   assert_absent "$TEST_CALLS" 'synthetic'
-  assert_absent "$temporary/home/.npmrc" 'ignored.example'
-  if [[ "$scenario" == backend-failure ]]; then assert_absent "$TEST_CALLS" 'pnpm install'; fi
-  pass "File-based restore and credential cleanup: $scenario"
+  assert_absent "$TEST_CALLS" 'ignored.example'
+  if [[ "$scenario" == backend-failure || "$scenario" == npm-auth-failure ]]; then assert_absent "$TEST_CALLS" 'pnpm install'; fi
+  if [[ "$scenario" == success ]]; then
+    assert_contains "$TEST_CALLS" 'tool install'
+    assert_contains "$TEST_CALLS" 'npm-provider --config-file'
+    assert_contains "$TEST_CALLS" '--validate-only'
+    assert_contains "$TEST_CALLS" '--ignore-scripts'
+    provider_line="$(grep -n 'npm-provider' "$TEST_CALLS" | cut -d: -f1)"
+    install_line="$(grep -n 'pnpm install' "$TEST_CALLS" | cut -d: -f1)"
+    (( provider_line < install_line ))
+  fi
+  pass "Native file preservation and authentication before restore: $scenario"
 done
 assert_contains "$TEST_SNAPSHOT/NuGet.Config" 'synthetic&lt;&amp;token'
-assert_contains "$TEST_CALLS" '--ignore-scripts'
+assert_contains "$TEST_SNAPSHOT/NuGet.Config" 'https://feed.example/nuget/v3/index.json'
+assert_contains "$TEST_SNAPSHOT/npmrc" 'registry=https://feed.example/npm/registry/'
+assert_absent "$TEST_CALLS" '--registry'
 export TEST_SCENARIO=success
 (
   cd "$temporary/project"
-  HOME="$temporary/home" bash -s -- --internal-restore "$sources" \
-    "$temporary/external/credentials.conf" "" false < "$project/scripts/start-environment.sh"
+  HOME="$temporary/home" bash -s -- --internal-restore "$source_file" \
+    "$temporary/external/NuGet.Config" "$temporary/external/.npmrc" false true < "$project/scripts/start-environment.sh"
 ) > "$temporary/output" 2>&1
-assert_absent "$temporary/home/.npmrc" '_password'
+[[ ! -f "$temporary/home/.npmrc" ]]
+assert_contains "$TEST_CALLS" '--interactive'
 pass 'The same startup file dispatches container commands from stdin'
 
 source "$project/scripts/start-environment.sh"

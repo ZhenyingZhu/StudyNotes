@@ -15,7 +15,7 @@ workspace, PostgreSQL and Azurite containers.
 | Windows entry scripts | Invoke the selected WSL 2 Ubuntu distribution, translate paths and supervise the shared Linux command |
 | Linux entry scripts | Check/install prerequisites when explicitly requested, coordinate containers and application processes |
 | Workspace image | Pinned .NET SDK, Node.js, pnpm, EF CLI, Azure CLI, Bicep, Azure Artifacts Credential Provider and development utilities |
-| Windows npm authentication helper | Installer-provisioned `vsts-npm-auth`; acquire/refresh credentials in the external `.npmrc` consumed by workspace |
+| Workspace npm authentication helper | Installer-provisioned `@microsoft/artifacts-npm-credprovider`; authenticate the selected `.npmrc` before pnpm installation |
 | PostgreSQL | Relational inventory, ownership, operation state and outbox |
 | Azurite | Private photo/crop storage and asynchronous analysis queues |
 | Project source manifest | Reference only external NuGet/npm source files; store all other source values directly |
@@ -51,15 +51,15 @@ version pins. Native tools handle downloads and authentication; build secrets
 and temporary container files carry credentials without retaining them in
 image layers.
 
-The opt-in prerequisite installer provisions the NuGet credential provider
-inside workspace on both platforms and the Windows npm authentication helper
-on Windows only. The latter is a narrowly scoped host-tool exception, not
-host SDK/Node/npm installation. Helper bootstrap sources are explicit
-manifest values with repository-owned version/integrity pins.
+The opt-in prerequisite installer provisions npm, the approved stable .NET 10
+SDK and NuGet/npm credential providers inside workspace on both platforms.
+No host SDK/Node/npm installation or Windows-only npm helper is required.
+Helper bootstrap sources are explicit manifest values with repository-owned
+version/integrity pins.
 Provisioning tools does not establish feed authorization: sign in explicitly
 through the NuGet provider and obtain npm credentials in the protected
-external `.npmrc`. Native Ubuntu supplies npm credentials without installing
-the Windows-only helper. Normal startup never installs authentication tools
+external `.npmrc`. The npm provider runs before pnpm installation, not through
+a late preinstall hook. Normal startup never installs authentication tools
 or silently falls back to another feed.
 
 Normal startup creates only missing application configuration, starts healthy

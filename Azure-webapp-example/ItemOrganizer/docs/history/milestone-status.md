@@ -16,25 +16,41 @@ establish measured recognition quality or remove runtime safety requirements.
 
 ## Milestone 1 - Environment status
 
-## Current revision status
+## Current revision status (November 28, 2026)
 
 The Windows/Ubuntu and native-source design was approved on November 27, 2026.
 It replaces the earlier manual Ubuntu-terminal workflow, separately
 provisioned WSL prerequisites, and universal host-only source adapter.
 
-The existing host-only adapters and provisional Windows launchers do not
-implement the complete design. The new Windows launcher test file has not
-been run. Historical 42/55 mocked shell regressions do not establish runtime
-correctness. Application and launcher implementation remains paused.
+Implementation resumed with explicit administrator authorization. The current
+checkpoint includes four Windows entry points, opt-in WSL/Ubuntu provisioning,
+native NuGet/npm configuration transfer, workspace credential-provider setup,
+native package/browser installation and lifecycle regressions.
 
-Before implementing prerequisite provisioning, verify the supported native
-WSL/Ubuntu installation inputs and their source configurability. A native
-installer's default downloads are not authorization to bypass external
-source configuration.
+**Verified:** Ubuntu-24.04 was installed under WSL 2 with systemd. Standalone
+Docker Engine, Compose and Buildx were installed; the real daemon responds.
+The Windows credential-file ACL check passes after correcting PowerShell
+module resolution. There are 59 passing shell regression cases on actual
+Ubuntu and 22 passing Windows regression cases; Docker/Azure and WSL
+provisioning respectively are mocked in those suites.
 
-No supported Ubuntu Docker Engine environment has been validated for this
-revision. The remaining Windows/native Ubuntu runtime gates are blocked,
-not passed; do not reconfigure the current host to bypass them.
+**Workspace build:** apt/Azure CLI and .NET SDK 10.0.404 installation stages
+completed and are cached. No complete workspace image or successful workspace
+smoke test is established. Bicep downloads repeatedly suffered connection
+resets and partial transfers. Bounded retries, resumable temporary downloads
+and corrected LF-only provider pins are implemented. A rebuild is running
+at this checkpoint; its outcome is not yet known.
+
+**Remaining gates:** finish the real image build; verify npm and both native
+credential providers as the workspace user; authenticate the configured
+private feeds; restore packages; run workspace smoke checks, application
+builds/tests and browser tests; verify Windows reachability and real startup,
+detach/restart and interruption cleanup. Native Ubuntu and Windows ARM64
+acceptance for the revised workflow have not passed.
+
+The user requested a commit/push of the current work-in-progress checkpoint
+before these end-to-end gates pass. This does not mark Milestone 1 complete.
+Earlier validation below remains historical, not acceptance of this revision.
 
 **Current validation status (October 3, 2026):**
 

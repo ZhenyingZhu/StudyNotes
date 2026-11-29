@@ -1,0 +1,154 @@
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+$project = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
+. (Join-Path $project 'scripts\wsl-dispatch.ps1')
+$temporary = Join-Path ([IO.Path]::GetTempPath()) ('itemorganizer-wsl-test-' + [guid]::NewGuid())
+[void][IO.Directory]::CreateDirectory($temporary)
+$manifest = Join-Path $temporary 'sources with spaces.conf'
+$native = Join-Path $temporary 'native config'
+Set-Content -LiteralPath $native -Value 'synthetic'
+Set-Content -LiteralPath $manifest -Value @(
+    "NUGET_CONFIG=$native", "NPM_CONFIG=$native",
+    'WSL_RELEASE_BASE_URI=https://wsl.example/releases',
+    'UBUNTU_WSL_BASE_URI=https://ubuntu.example/wsl')
+$script:calls = [Collections.Generic.List[object]]::new()
+$script:scenario = 'success'
+$script:installed = $false
+$script:passed = 0
+
+function wsl.exe {
+    $script:calls.Add([string[]]$args)
+    $global:LASTEXITCODE = 0
+    if ($args[0] -eq '--version') { return 'WSL version: 3.0.5.0' }
+    if ($args[0] -eq '--install') { $script:installed = $true; return }
+    if ($args[0] -eq '--list') {
+        if ($script:scenario -eq 'list-failure') { $global:LASTEXITCODE = 19; return 'Listing failed' }
+        if ($script:scenario -eq 'empty' -and -not $script:installed) {
+            $global:LASTEXITCODE = 1
+            return 'Windows Subsystem for Linux has no installed distributions.'
+        }
+        $version = if ($script:scenario -eq 'wsl1') { 1 } else { 2 }
+        $name = if ($script:installed) { 'Ubuntu-24.04' } else { 'Ubuntu' }
+        $listing = "* $name Stopped $version"
+        if ($script:scenario -eq 'multiple') { $listing += "`n Ubuntu-24.04 Running 2" }
+        if ($script:scenario -eq 'utf16') { $listing = ($listing.ToCharArray() | ForEach-Object { "$_$([char]0)" }) -join '' }
+        return $listing
+    }
+    if ('cat' -in $args) {
+        if ($script:scenario -eq 'not-ubuntu') { return 'ID=debian' }
+        return 'ID=ubuntu'
+    }
+    if ('id' -in $args) { return 'developer' }
+    if ('wslpath' -in $args) {
+        if ($script:scenario -eq 'path-failure') { $global:LASTEXITCODE = 21; return }
+        if ($script:scenario -eq 'invalid-path') { return 'relative/path' }
+        $path = $args[$args.Count - 1]
+        if ($path -match '^([A-Za-z]):\\(.*)$') {
+            return "/mnt/$($Matches[1].ToLowerInvariant())/$($Matches[2].Replace('\', '/'))"
+        }
+        throw 'Unexpected path in test.'
+    }
+    if ($script:scenario -eq 'command-failure') { $global:LASTEXITCODE = 23 }
+    Write-Output 'Simulated application output'
+}
+function Test-ItemOrganizerAdministrator { return $script:scenario -ne 'not-admin' }
+function Get-WindowsOptionalFeature { return [pscustomobject]@{ State = 'Enabled' } }
+function Enable-WindowsOptionalFeature { throw 'Unexpected host feature change in test.' }
+function Save-ItemOrganizerDownload {
+    param([string]$Uri, [string]$Path, [string]$Sha256)
+    $script:calls.Add(@('download', $Uri, $Sha256))
+    Set-Content -LiteralPath $Path -Value 'synthetic archive'
+}
+function Protect-ItemOrganizerWindowsFile {
+    param([string]$Path)
+    $script:calls.Add(@('protect', $Path))
+}
+function Assert-Equal {
+    param($Actual, $Expected)
+    if ($Actual -cne $Expected) { throw "Expected '$Expected', got '$Actual'." }
+}
+function Pass {
+    param([string]$Name)
+    $script:passed++
+    Write-Host "PASS: $Name"
+}
+function Invoke-Test {
+    param([string]$Name, [string[]]$Arguments = @(), [string]$Scenario = 'success')
+    $script:scenario = $Scenario
+    $script:installed = $false
+    $script:calls.Clear()
+    return Invoke-ItemOrganizerWsl -ScriptName $Name -ScriptArguments $Arguments
+}
+function Assert-Failure {
+    param([string]$Name, [string[]]$Arguments, [string]$Scenario, [string]$Message)
+    $failed = $false
+    try { Invoke-Test $Name $Arguments $Scenario | Out-Null } catch {
+        if (-not $_.Exception.Message.Contains($Message)) { throw }
+        $failed = $true
+    }
+    Assert-Equal $failed $true
+    foreach ($call in $script:calls) {
+        if ('bash' -in $call) { throw 'Invalid prerequisites dispatched application work.' }
+    }
+    Pass "$Scenario fails before application dispatch"
+}
+
+try {
+    foreach ($file in Get-ChildItem (Join-Path $project 'scripts') -Filter '*.ps1') {
+        $tokens = $null; $errors = $null
+        [Management.Automation.Language.Parser]::ParseFile($file.FullName, [ref]$tokens, [ref]$errors) | Out-Null
+        Assert-Equal $errors.Count 0
+    }
+    Pass 'All PowerShell entry points parse'
+    foreach ($name in @('start-environment', 'install-prerequisites', 'smoke-test', 'reset-and-seed')) {
+        Assert-Equal (Invoke-Test $name @('--help')) 0
+        $call = $script:calls[$script:calls.Count - 1]
+        Assert-Equal $call[1] 'Ubuntu'
+        Assert-Equal $call[3] 'bash'
+        Assert-Equal $call[4].EndsWith("/$name.sh") $true
+        Assert-Equal (@($script:calls | Where-Object { $_[0] -in @('download', '--install', 'protect') }).Count) 0
+        Pass "$name dispatches without provisioning"
+    }
+    Assert-Equal (Invoke-Test start-environment @('--sources', $manifest, '--deployment-name', 'literal;not-a-command')) 0
+    $call = $script:calls[$script:calls.Count - 1]
+    Assert-Equal $call[6].EndsWith('/sources with spaces.conf') $true
+    Assert-Equal $call[8] 'literal;not-a-command'
+    Pass 'Windows paths, spaces and literal arguments survive dispatch'
+    Assert-Equal (Invoke-Test start-environment @('--sources', '/home/user/sources.conf', '--detach')) 0
+    Assert-Equal $script:calls[$script:calls.Count - 1][6] '/home/user/sources.conf'
+    Pass 'Linux-native paths are preserved'
+    Assert-Equal (Invoke-Test start-environment @('--distribution', 'Ubuntu-24.04', '--help') 'multiple') 0
+    Assert-Equal $script:calls[$script:calls.Count - 1][1] 'Ubuntu-24.04'
+    Pass 'Explicit selection resolves multiple eligible distributions'
+    Assert-Failure start-environment @('--help') 'multiple' 'Several Ubuntu'
+    Assert-Failure start-environment @('--help') 'empty' 'No eligible Ubuntu'
+    Assert-Failure start-environment @('--help') 'list-failure' 'Cannot list'
+    Assert-Failure start-environment @('--distribution', 'Ubuntu', '--help') 'wsl1' 'WSL 1'
+    Assert-Failure start-environment @('--distribution', 'Ubuntu', '--help') 'not-ubuntu' 'not Ubuntu'
+    Assert-Failure start-environment @('--sources', $manifest) 'path-failure' 'path conversion failed'
+    Assert-Failure start-environment @('--sources', $manifest) 'invalid-path' 'invalid absolute path'
+    Assert-Failure start-environment @('--sources') 'success' 'requires a file'
+    Assert-Failure start-environment @('--distribution', 'Ubuntu', '--distribution', 'Ubuntu') 'success' 'only once'
+    Assert-Equal (Invoke-Test start-environment @('--help') 'utf16') 0
+    Pass 'UTF-16 WSL listings are normalized'
+    Assert-Equal (Invoke-Test start-environment @('--help') 'command-failure') 23
+    Pass 'Native command output and failure status are preserved'
+    Assert-Failure install-prerequisites @('--install', '--sources', $manifest) 'not-admin' 'elevated'
+    Assert-Equal (Invoke-Test install-prerequisites @('--install', '--sources', $manifest) 'empty') 0
+    $call = $script:calls[$script:calls.Count - 1]
+    Assert-Equal $call[2] '--user'
+    Assert-Equal $call[3] 'root'
+    $download = @($script:calls | Where-Object { $_[0] -eq 'download' })
+    Assert-Equal $download.Count 1
+    Assert-Equal $download[0][1].StartsWith('https://ubuntu.example/wsl/noble/daily-live/') $true
+    Assert-Equal $download[0][2].Length 64
+    Pass 'Only approved installer provisions pinned Ubuntu and uses administrator execution'
+    Assert-Equal (Invoke-Test install-prerequisites @('--install', '--sources', $manifest)) 0
+    Assert-Equal (@($script:calls | Where-Object { $_[0] -eq 'download' }).Count) 0
+    Pass 'Existing eligible Ubuntu is reused without downloads or replacement'
+    Write-Host "$script:passed Windows cases passed; WSL and host provisioning were mocked."
+} finally {
+    Remove-Item -LiteralPath $manifest, $native -Force
+    Remove-Item -LiteralPath $temporary -Force
+    Remove-Item Function:\wsl.exe
+}

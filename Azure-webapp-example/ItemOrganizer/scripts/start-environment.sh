@@ -3,7 +3,7 @@
 set +x
 set -euo pipefail
 
-declare -A sources=() credentials=()
+declare -A sources=()
 docker_command=(docker)
 
 fail() {
@@ -44,29 +44,67 @@ read_settings() {
 }
 
 load_sources() {
-  local key value
-  read_settings "$1" sources
+  local key value port
+  read_settings "$1" sources || return 1
   for key in "${!sources[@]}"; do
     case "$key" in
-      WORKSPACE_BASE_IMAGE|POSTGRES_IMAGE|AZURITE_IMAGE)
+      NUGET_CONFIG|NPM_CONFIG)
         value="${sources[$key]}"
-        [[ "$value" =~ ^[a-zA-Z0-9.-]+(:[0-9]+)?/[a-z0-9._/-]+(:[a-zA-Z0-9._-]+)?(@sha256:[a-f0-9]{64})?$ ]] &&
-          [[ "${value%%/*}" == *.* || "${value%%/*}" == *:* || "${value%%/*}" == localhost ]] ||
-          { fail "Image key ${key} must include an explicit registry."; return 1; }
-        [[ "$value" == *@sha256:* || "${value##*/}" == *:* ]] ||
-          { fail "Image key ${key} must be pinned by tag or digest."; return 1; }
-        [[ "$value" != *:latest ]] || { fail "Image key ${key} must not use latest."; return 1; }
-        ;;
-      UBUNTU_APT_URI_AMD64|UBUNTU_SECURITY_URI_AMD64|UBUNTU_APT_URI_ARM64|UBUNTU_SECURITY_URI_ARM64|DOCKER_APT_URI|DOCKER_APT_KEY_URL|DEBIAN_APT_URI|DEBIAN_SECURITY_URI|AZURE_CLI_APT_URI|AZURE_CLI_KEY_URL|DOTNET_SDK_URL_AMD64|DOTNET_SDK_URL_ARM64|DOTNET_EF_PACKAGE_URL|BICEP_URL_AMD64|BICEP_URL_ARM64|NUGET_SOURCE|NPM_REGISTRY|PLAYWRIGHT_CHROMIUM_URL_AMD64|PLAYWRIGHT_CHROMIUM_URL_ARM64)
+        if [[ "$value" =~ ^[A-Za-z]:\\ ]]; then
+          command -v wslpath >/dev/null ||
+            { fail "Windows configuration paths require WSL; use absolute Linux paths on native Ubuntu."; return 1; }
+          value="$(wslpath -a -u "$value")" || return 1
+        fi
+        [[ "$value" == /* ]] || { fail "${key} requires an absolute file path."; return 1; }
+        sources["$key"]="$value"
+        continue ;;
+      WORKSPACE_REGISTRY|POSTGRES_REGISTRY|AZURITE_REGISTRY) ;;
+      UBUNTU_APT_ARCHIVE_URI|UBUNTU_APT_SECURITY_URI|UBUNTU_APT_PORTS_URI|WORKSPACE_APT_URI|WORKSPACE_APT_SECURITY_URI|DOCKER_APT_URI|AZURE_CLI_APT_URI|DOCKER_SIGNING_KEY_URI|AZURE_CLI_SIGNING_KEY_URI|WSL_RELEASE_BASE_URI|UBUNTU_WSL_BASE_URI|DOTNET_INSTALL_SCRIPT_URI|DOTNET_INSTALL_FEED_URI|BICEP_RELEASE_BASE_URI|PLAYWRIGHT_DOWNLOAD_HOST|NUGET_CREDENTIAL_PROVIDER_BASE_URI|NPM_CREDENTIAL_PROVIDER_REGISTRY_URI)
         value="${sources[$key]}"
-        [[ "$value" == https://* && "${value#https://}" == */* &&
-           "$value" != *[$' \t'\"\'\`\$\\]* && "$value" != *'@'* &&
-           "$value" != *'?'* && "$value" != *'#'* ]] ||
-          { fail "Source key ${key} requires an HTTPS URL without credentials, queries, or substitutions."; return 1; }
-        ;;
+        [[ "$value" =~ ^https://[a-zA-Z0-9.-]+(:[0-9]{1,5})?(/[^[:space:]@\?\#\\]*)?$ ]] ||
+          { fail "${key} requires an HTTPS URI without credentials, query or fragment."; return 1; }
+        continue ;;
       *) fail "Unknown source key ${key}."; return 1 ;;
     esac
+    value="${sources[$key],,}"
+    [[ "$value" =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*(:[0-9]{1,5})?$ ]] ||
+      { fail "Registry ${key} requires a host only."; return 1; }
+    if [[ "$value" == *:* ]]; then
+      port="${value##*:}"
+      (( 10#$port > 0 && 10#$port <= 65535 )) ||
+        { fail "Registry ${key} has an invalid port."; return 1; }
+    fi
+    sources["$key"]="$value"
   done
+}
+
+source_address() {
+  local key="$1" version="${2:-}" architecture="${3:-}" host path
+  require_sources "$key" || return 1
+  host="${sources[$key]}"
+  case "$key" in
+    WORKSPACE_REGISTRY)
+      printf '%s/devcontainers/javascript-node:1-22-bookworm@sha256:0d29e5fdc64f8397cd502223e0c4679f1e60877ca0fd2db4f2e2e0028e4271af\n' "$host"; return ;;
+    POSTGRES_REGISTRY) printf '%s/library/postgres:18.0-bookworm\n' "$host"; return ;;
+    AZURITE_REGISTRY) printf '%s/azure-storage/azurite:3.35.0\n' "$host"; return ;;
+    BICEP_RELEASE_BASE_URI|NUGET_CREDENTIAL_PROVIDER_BASE_URI)
+      [[ "$version" =~ ^v?[0-9]+(\.[0-9]+)+$ ]] ||
+        { fail "Missing or invalid artifact version for ${key}."; return 1; }
+      case "$architecture" in
+        amd64) architecture=x64 ;;
+        arm64) ;;
+        *) fail "Unsupported artifact architecture."; return 1 ;;
+      esac
+      case "$key" in
+        BICEP_RELEASE_BASE_URI) path="v${version#v}/bicep-linux-$architecture" ;;
+        NUGET_CREDENTIAL_PROVIDER_BASE_URI)
+          path="v${version#v}/Microsoft.linux-$architecture.Brokerless.NuGet.CredentialProvider.tar.gz" ;;
+      esac
+      printf '%s/%s\n' "${host%/}" "$path"; return ;;
+    NUGET_CONFIG|NPM_CONFIG) fail "Native package configuration is a file, not a download address."; return 1 ;;
+    *) printf '%s\n' "$host"; return ;;
+  esac
+  printf '%s/%s\n' "${host%/}" "$path"
 }
 
 require_sources() {
@@ -75,29 +113,6 @@ require_sources() {
     [[ -n "${sources[$key]:-}" ]] ||
       { fail "Missing source key ${key}; no fallback is configured."; return 1; }
   done
-}
-
-load_credentials() {
-  local key
-  credentials=()
-  [[ -n "$1" ]] || return 0
-  read_settings "$1" credentials
-  for key in "${!credentials[@]}"; do
-    case "$key" in
-      NUGET_USERNAME|NUGET_PASSWORD|NPM_USERNAME|NPM_PASSWORD) ;;
-      *) fail "Unsupported credential entry; use the documented credential-file format."; return 1 ;;
-    esac
-  done
-  for key in NUGET NPM; do
-    if [[ -n "${credentials[${key}_USERNAME]:-}" || -n "${credentials[${key}_PASSWORD]:-}" ]]; then
-      [[ -n "${credentials[${key}_USERNAME]:-}" && -n "${credentials[${key}_PASSWORD]:-}" ]] ||
-        { fail "${key} credentials require both username and password."; return 1; }
-    fi
-  done
-  if [[ -n "${credentials[NPM_USERNAME]:-}" ]]; then
-    [[ "${credentials[NPM_USERNAME]}" =~ ^[a-zA-Z0-9._@-]+$ ]] ||
-      { fail "Npm credential username contains unsupported characters."; return 1; }
-  fi
 }
 
 external_file() {
@@ -112,6 +127,14 @@ external_file() {
 protected_file() {
   local path mode
   path="$(external_file "$1")"
+  if [[ "$path" == /mnt/[a-z]/* ]] && command -v powershell.exe >/dev/null; then
+    local checker
+    checker="$(wslpath -w "$(dirname "$(realpath -- "${BASH_SOURCE[0]}")")/check-file-access.ps1")"
+    powershell.exe -NoProfile -NonInteractive -File "$checker" -Path "$(wslpath -w "$path")" >/dev/null ||
+      { fail "Windows credential-file access is not protected; run the opt-in installer or correct its ACL."; return 1; }
+    printf '%s\n' "$path"
+    return 0
+  fi
   mode="$(stat -c '%a' -- "$path")"
   (( (8#$mode & 077) == 0 )) ||
     { fail "Credential files must not be readable or writable by group/others; use chmod 600."; return 1; }
@@ -148,105 +171,72 @@ check_engine() {
   run "Checking Buildx" "Install the Buildx plugin through approved administrator setup." docker_cmd buildx version
 }
 
-download() {
-  local key="$1" output="$2" auth="${3:-}"
-  local -a arguments=(--fail --silent --show-error --location --proto '=https' --proto-redir '=https')
-  require_sources "$key"
+download() (
+  local key="$1" output="$2" auth="${3:-}" address partial attempt status
+  local -a arguments=(--fail --silent --show-error --location --proto '=https' --proto-redir '=https'
+    --connect-timeout 30 --retry 3 --retry-delay 2 --continue-at -)
+  address="$(source_address "$key" "${4:-}" "${5:-}")" || return 1
   [[ -z "$auth" ]] || arguments+=(--netrc-file "$auth")
-  curl "${arguments[@]}" "${sources[$key]}" --output "$output"
-}
-
-xml_escape() {
-  local value="$1"
-  value="${value//&/\&amp;}"
-  value="${value//</\&lt;}"
-  value="${value//>/\&gt;}"
-  value="${value//\"/\&quot;}"
-  value="${value//\'/\&apos;}"
-  printf '%s' "$value"
-}
-
-write_package_configs() {
-  local authenticated="$1" scope password
-  mkdir -p "$HOME/.nuget/NuGet"
-  touch "$HOME/.nuget/NuGet/NuGet.Config" "$HOME/.npmrc"
-  chmod 600 "$HOME/.nuget/NuGet/NuGet.Config" "$HOME/.npmrc"
-  {
-    printf '<configuration><packageSources><clear/><add key="configured" value="%s"/></packageSources>' \
-      "$(xml_escape "${sources[NUGET_SOURCE]}")"
-    if [[ "$authenticated" == true && -n "${credentials[NUGET_PASSWORD]:-}" ]]; then
-      printf '<packageSourceCredentials><configured><add key="Username" value="%s"/><add key="ClearTextPassword" value="%s"/></configured></packageSourceCredentials>' \
-        "$(xml_escape "${credentials[NUGET_USERNAME]}")" "$(xml_escape "${credentials[NUGET_PASSWORD]}")"
+  partial="$(mktemp "${output}.XXXXXX")" || return 1
+  trap 'rm -f -- "$partial"' EXIT
+  printf 'Downloading %s\n' "$key" >&2
+  for attempt in {1..4}; do
+    if curl "${arguments[@]}" "$address" --output "$partial"; then
+      chmod 644 "$partial" || return 1
+      mv -f -- "$partial" "$output" || return 1
+      return 0
+    else
+      status=$?
     fi
-    printf '</configuration>\n'
-  } > "$HOME/.nuget/NuGet/NuGet.Config"
-  printf 'registry=%s\nstrict-ssl=true\nupdate-notifier=false\n' "${sources[NPM_REGISTRY]}" > "$HOME/.npmrc"
-  if [[ "$authenticated" == true && -n "${credentials[NPM_PASSWORD]:-}" ]]; then
-    password="$(printf '%s' "${credentials[NPM_PASSWORD]}" | base64 | tr -d '\n')"
-    scope="//${sources[NPM_REGISTRY]#https://}"
-    scope="${scope%/}/"
-    local -a scopes=("$scope")
-    [[ "$scope" != */registry/ ]] || scopes+=("${scope%registry/}")
-    for scope in "${scopes[@]}"; do
-      printf '%s:username=%s\n%s:_password=%s\n%s:email=npm@example.invalid\n%s:always-auth=true\n' \
-        "$scope" "${credentials[NPM_USERNAME]}" "$scope" "$password" "$scope" "$scope" >> "$HOME/.npmrc"
-    done
-  fi
-}
+    case "$status" in
+      18|52|56)
+        (( attempt < 4 )) || return "$status"
+        printf 'Resuming interrupted download of %s (attempt %s/4)\n' "$key" "$((attempt + 1))" >&2
+        sleep 2 ;;
+      *) return "$status" ;;
+    esac
+  done
+)
 
 prepare_browser() (
-  local auth="$1" architecture key expected actual directory temporary executable
-  architecture="$(dpkg --print-architecture)"
-  case "$architecture" in amd64|arm64) ;; *) fail "Unsupported browser architecture."; exit 1 ;; esac
-  key="PLAYWRIGHT_CHROMIUM_URL_${architecture^^}"
-  require_sources "$key"
-  expected="$(node -e "const fs=require('node:fs'),p=require('node:path'); const root=p.dirname(require.resolve('playwright-core/package.json')); console.log(JSON.parse(fs.readFileSync(p.join(root,'browsers.json'))).browsers.find(b => b.name === 'chromium').browserVersion)")"
-  directory="$HOME/.cache/itemorganizer/chromium"
-  if [[ -x "$directory/chrome" ]]; then
-    actual="$("$directory/chrome" --version)"
-    [[ "$actual" != *"$expected"* ]] || { echo "Configured Chromium version is already available."; exit 0; }
-  fi
-  temporary="$(mktemp -d)"
-  trap 'rm -rf -- "$temporary"' EXIT
-  download "$key" "$temporary/chromium.zip" "$auth"
-  unzip -q "$temporary/chromium.zip" -d "$temporary/browser"
-  executable="$(find "$temporary/browser" -type f -name chrome -print -quit)"
-  [[ -n "$executable" && -x "$executable" ]] || { fail "Configured archive has no executable Chromium."; exit 1; }
-  actual="$("$executable" --version)"
-  [[ "$actual" == *"$expected"* ]] ||
-    { fail "Configured Chromium archive does not match the locked Playwright browser version."; exit 1; }
-  mkdir -p "$directory"
-  cp -a "$temporary/browser/." "$directory/"
-  ln -sfn "${executable#"$temporary/browser/"}" "$directory/chrome"
+  require_sources PLAYWRIGHT_DOWNLOAD_HOST
+  PLAYWRIGHT_DOWNLOAD_HOST="${sources[PLAYWRIGHT_DOWNLOAD_HOST]}" \
+    pnpm exec playwright install chromium
 )
 
 restore_packages() (
-  local source_path="$1" credential_path="$2" auth="$3" browser="$4"
+  local source_path="$1" nuget_config="$2" npm_config="$3" browser="$4" interactive="${5:-false}"
   umask 077
   load_sources "$source_path"
-  require_sources NUGET_SOURCE NPM_REGISTRY
-  load_credentials "$credential_path"
-  cleanup_restore() {
-    if ! write_package_configs false; then
-      fail "Package credential cleanup failed; stop/remove workspace before sharing it."
-      exit 1
-    fi
-  }
-  trap cleanup_restore EXIT
-  trap 'exit 130' INT
-  trap 'exit 143' TERM
+  [[ -r "$nuget_config" && -r "$npm_config" ]] ||
+    { fail "Transferred native NuGet/npm configuration files are unreadable."; exit 1; }
   unset NPM_CONFIG_REGISTRY npm_config_registry NPM_CONFIG_USERCONFIG npm_config_userconfig
-  unset NPM_CONFIG_STRICT_SSL npm_config_strict_ssl NuGetPackageSourceCredentials_configured
+  unset NPM_CONFIG_STRICT_SSL npm_config_strict_ssl
   unset RestoreSources RestoreAdditionalProjectSources NODE_TLS_REJECT_UNAUTHORIZED
-  write_package_configs true
-  run "Backend package restore" "Check the configured NuGet source, credential file and container certificate trust." \
-    dotnet restore ItemOrganizer.sln --configfile "$HOME/.nuget/NuGet/NuGet.Config" --nologo
+  local -a login=()
+  [[ "$interactive" != true ]] || login=(--interactive)
+  run "Backend package restore" "Authenticate with the workspace NuGet provider or fix the external NuGet.Config and TLS trust." \
+    dotnet restore ItemOrganizer.sln --configfile "$nuget_config" --nologo "${login[@]}"
+  local tools="$HOME/.dotnet/tools"
+  if [[ -x "$tools/dotnet-ef" ]]; then
+    run "Updating pinned EF tool" "Check NuGet authorization and tool version." \
+      dotnet tool update --tool-path "$tools" dotnet-ef --version "$DOTNET_EF_VERSION" --configfile "$nuget_config" "${login[@]}"
+  else
+    run "Installing pinned EF tool" "Check NuGet authorization and tool version." \
+      dotnet tool install --tool-path "$tools" dotnet-ef --version "$DOTNET_EF_VERSION" --configfile "$nuget_config" "${login[@]}"
+  fi
   (
     cd web
+    [[ ! -f .npmrc ]] || { fail "web/.npmrc conflicts with the explicitly selected external npm configuration."; exit 1; }
+    export NPM_CONFIG_USERCONFIG="$npm_config"
+    local -a authentication=()
+    [[ "$interactive" == true ]] || authentication=(--validate-only)
+    run "Authenticating the configured npm feed" "Run startup with --authenticate to sign in, or refresh the protected npm credentials." \
+      artifacts-npm-credprovider --config-file "$npm_config" "${authentication[@]}"
     run "Frontend package restore" "Check the configured npm source, credential file and container certificate trust." \
-      pnpm install --registry "${sources[NPM_REGISTRY]}" --strict-ssl=true \
+      pnpm install --strict-ssl=true \
         --frozen-lockfile --ignore-scripts --store-dir "$HOME/.local/share/pnpm/store"
-    [[ "$browser" == false ]] || prepare_browser "$auth"
+    [[ "$browser" == false ]] || prepare_browser
   )
 )
 
@@ -396,7 +386,8 @@ copy_configuration() {
 
 main() (
   local script_path project_root repository_root source_path="" credential_path="" download_auth="" apt_auth=""
-  local docker_config="" client_directory="" custom_ca="" mode=mock detached=false no_build=false validate=false browser=false skip_start=false
+  local docker_config="" client_directory="" custom_ca="" mode=mock detached=false no_build=false validate=false browser=false skip_start=false prepare_workspace=false authenticate=false
+  local nuget_config="" npm_config=""
   local tenant="" endpoint="" deployment="" resource="" group="" remote_directory="" token="" stop_on_exit=false launch_pid=""
   script_path="$(realpath -- "${BASH_SOURCE[0]}")"
   project_root="$(dirname "$(dirname "$script_path")")"
@@ -415,11 +406,14 @@ main() (
       --detach) detached=true; shift ;; --no-build) no_build=true; shift ;;
       --validate-only) validate=true; shift ;; --prepare-browser) browser=true; shift ;;
       --skip-application-start) skip_start=true; shift ;;
+      --prepare-workspace) prepare_workspace=true; shift ;;
+      --authenticate) authenticate=true; shift ;;
       --help)
-        echo "Usage: bash scripts/start-environment.sh --sources /external/sources.conf [--mode mock|live] [--no-build] [--detach]"
-        echo "Optional files: --credentials, --download-auth (netrc), --apt-auth, --docker-config, --custom-ca."
+        echo "Usage: bash scripts/start-environment.sh --sources ./sources.conf [--mode mock|live] [--no-build] [--detach]"
+        echo "Native NuGet/npm files are selected by the manifest; --credentials is no longer supported."
+        echo "Optional files: --download-auth (netrc), --apt-auth, --docker-config, --custom-ca."
         echo "Live options: --endpoint, --deployment-name, --resource-name, --resource-group, --tenant-id."
-        echo "Other options: --validate-only, --prepare-browser, --skip-application-start."
+        echo "Other options: --validate-only, --prepare-browser, --skip-application-start, --authenticate."
         exit 0 ;;
       *) fail "Unknown startup option $1."; exit 1 ;;
     esac
@@ -430,17 +424,17 @@ main() (
     { fail "--custom-ca requires an image build; do not combine it with --no-build."; exit 1; }
   require_ubuntu
   repository_root="$(repository_root_for "$project_root")"
-  source_path="$(external_file "$source_path")"
+  source_path="$(realpath -- "$source_path")"
   load_sources "$source_path"
-  require_sources WORKSPACE_BASE_IMAGE POSTGRES_IMAGE AZURITE_IMAGE NUGET_SOURCE NPM_REGISTRY
-  if [[ -n "$credential_path" ]]; then
-    credential_path="$(protected_file "$credential_path")"
-    load_credentials "$credential_path"
-    credentials=()
-  fi
+  require_sources WORKSPACE_REGISTRY POSTGRES_REGISTRY AZURITE_REGISTRY NUGET_CONFIG NPM_CONFIG
+  [[ -z "$credential_path" ]] || { fail "Use native NuGet.Config and .npmrc credentials or credential providers, not --credentials."; exit 1; }
+  nuget_config="$(protected_file "${sources[NUGET_CONFIG]}")"
+  npm_config="$(protected_file "${sources[NPM_CONFIG]}")"
   [[ -z "$download_auth" ]] || download_auth="$(protected_file "$download_auth")"
   [[ -z "$apt_auth" ]] || apt_auth="$(protected_file "$apt_auth")"
   [[ -z "$custom_ca" ]] || custom_ca="$(external_file "$custom_ca")"
+  client_directory="$(mktemp -d /tmp/itemorganizer-client.XXXXXX)"
+  trap 'rm -rf -- "$client_directory"' EXIT
   if [[ -n "$docker_config" ]]; then
     docker_config="$(realpath -- "$docker_config")"
     protected_file "$docker_config/config.json" >/dev/null
@@ -450,9 +444,7 @@ main() (
     fi
     docker_command=(docker --config "$docker_config")
   else
-    client_directory="$(mktemp -d /tmp/itemorganizer-client.XXXXXX)"
     docker_command=(docker --config "$client_directory")
-    trap 'rm -rf -- "$client_directory"' EXIT
   fi
   if [[ "$mode" == live ]]; then
     [[ "$endpoint" == https://* && "$endpoint" != *'@'* && "$endpoint" != *'?'* &&
@@ -465,20 +457,29 @@ main() (
   if [[ ! -f .env ]]; then cp .env.example .env; echo "Created .env without modifying existing configuration."; fi
   if [[ ! -f web/.env.local ]]; then cp web/.env.example web/.env.local; fi
   local key image alias
-  for key in POSTGRES_IMAGE AZURITE_IMAGE; do
-    image="${sources[$key]}"
+  for key in POSTGRES_REGISTRY AZURITE_REGISTRY; do
+    [[ "$prepare_workspace" != true ]] || break
+    image="$(source_address "$key")"
     if ! docker_cmd image inspect "$image" >/dev/null 2>&1; then
       run "Pulling configured ${key}" "Check the external image source, registry credentials and Docker certificate trust." docker_cmd pull "$image"
     fi
-    case "$key" in POSTGRES_IMAGE) alias=itemorganizer-postgres:local ;; AZURITE_IMAGE) alias=itemorganizer-azurite:local ;; esac
+    case "$key" in POSTGRES_REGISTRY) alias=itemorganizer-postgres:local ;; AZURITE_REGISTRY) alias=itemorganizer-azurite:local ;; esac
     docker_cmd tag "$image" "$alias"
   done
   if [[ "$no_build" == false && "$validate" == false ]]; then
-    require_sources DEBIAN_APT_URI DEBIAN_SECURITY_URI AZURE_CLI_APT_URI AZURE_CLI_KEY_URL DOTNET_EF_PACKAGE_URL
+    require_sources WORKSPACE_APT_URI WORKSPACE_APT_SECURITY_URI AZURE_CLI_APT_URI AZURE_CLI_SIGNING_KEY_URI DOTNET_INSTALL_SCRIPT_URI DOTNET_INSTALL_FEED_URI BICEP_RELEASE_BASE_URI NUGET_CREDENTIAL_PROVIDER_BASE_URI NPM_CREDENTIAL_PROVIDER_REGISTRY_URI
+    local build_manifest="$client_directory/build-sources.conf"
+    for key in "${!sources[@]}"; do
+      case "$key" in
+        NUGET_CONFIG) printf 'NUGET_CONFIG=/run/secrets/NuGet.Config\n' ;;
+        NPM_CONFIG) printf 'NPM_CONFIG=/run/secrets/.npmrc\n' ;;
+        *) printf '%s=%s\n' "$key" "${sources[$key]}" ;;
+      esac
+    done > "$build_manifest"
     local -a build=(docker_cmd build --file .devcontainer/Dockerfile --tag itemorganizer-workspace:local
-      --build-arg "WORKSPACE_BASE_IMAGE=${sources[WORKSPACE_BASE_IMAGE]}"
-      --build-arg "DOWNLOAD_SOURCES_HASH=$(sha256sum "$source_path" | cut -d ' ' -f 1)"
-      --secret "id=download_sources,src=$source_path")
+      --build-arg "WORKSPACE_BASE_IMAGE=$(source_address WORKSPACE_REGISTRY)"
+      --build-arg "DOWNLOAD_SOURCES_HASH=$(sha256sum "$build_manifest" | cut -d ' ' -f 1)"
+      --secret "id=download_sources,src=$build_manifest")
     [[ -z "$download_auth" ]] || build+=(--secret "id=download_auth,src=$download_auth")
     [[ -z "$apt_auth" ]] || build+=(--secret "id=apt_auth,src=$apt_auth")
     [[ -z "$custom_ca" ]] || build+=(--secret "id=custom_ca,src=$custom_ca")
@@ -499,10 +500,14 @@ main() (
   fi
   run "Checking local workspace image" "Run startup without --no-build to build the workspace from configured sources." \
     docker_cmd image inspect itemorganizer-workspace:local >/dev/null
+  if [[ "$prepare_workspace" == true ]]; then
+    echo "Workspace image and NuGet credential provider are prepared; no applications or database changes were started."
+    exit 0
+  fi
   run "Validating Compose configuration" "Correct .env and the Compose configuration." compose config --quiet
   run "Starting Docker services" "Inspect docker compose ps and docker compose logs --tail 50." compose up -d --wait --no-build workspace
   run "Workspace smoke test" "Inspect tool versions and PostgreSQL/Azurite container connectivity." \
-    compose exec -T workspace bash scripts/smoke-test.sh
+    compose exec -T workspace bash scripts/smoke-test.sh --pre-restore
   if [[ "$mode" == live ]]; then check_live "$validate" "$tenant" "$resource" "$group" "$deployment"; fi
   if [[ "$validate" == true || "$skip_start" == true ]]; then
     echo "Container prerequisites are valid; no package restore, migration or server startup was performed."
@@ -525,7 +530,7 @@ main() (
       kill -TERM "$launch_pid"
       if wait "$launch_pid"; then :; else echo "Stopped the startup Docker client."; fi
     fi
-    if ! compose exec -T workspace sh -c 'rm -f -- "$1/sources.conf" "$1/credentials.conf" "$1/download.netrc" "$1/launcher.pid" "$1/cancelled"; rmdir -- "$1"' sh "$remote_directory"; then
+    if ! compose exec -T workspace sh -c 'rm -f -- "$1/sources.conf" "$1/NuGet.Config" "$1/.npmrc" "$1/download.netrc" "$1/launcher.pid" "$1/cancelled"; rmdir -- "$1"' sh "$remote_directory"; then
       echo "Temporary configuration cleanup failed; stop/remove workspace before sharing it." >&2
       status=1
     fi
@@ -535,19 +540,21 @@ main() (
   trap cleanup EXIT
   trap 'exit 130' INT
   trap 'exit 143' TERM
-  copy_configuration "$source_path" "$remote_directory/sources.conf"
-  local remote_credentials="" remote_auth=""
-  if [[ -n "$credential_path" ]]; then
-    remote_credentials="$remote_directory/credentials.conf"
-    copy_configuration "$credential_path" "$remote_credentials"
-  fi
-  if [[ -n "$download_auth" ]]; then
-    remote_auth="$remote_directory/download.netrc"
-    copy_configuration "$download_auth" "$remote_auth"
-  fi
+  # Container config paths differ from the host paths and must never reference Windows files.
+  {
+    for key in "${!sources[@]}"; do
+      case "$key" in NUGET_CONFIG|NPM_CONFIG) continue ;; esac
+      printf '%s=%s\n' "$key" "${sources[$key]}"
+    done
+    printf 'NUGET_CONFIG=%s/NuGet.Config\nNPM_CONFIG=%s/.npmrc\n' "$remote_directory" "$remote_directory"
+  } | compose exec -T workspace sh -c 'umask 077; cat > "$1/sources.conf"' sh "$remote_directory"
+  copy_configuration "$nuget_config" "$remote_directory/NuGet.Config"
+  copy_configuration "$npm_config" "$remote_directory/.npmrc"
   compose exec -T workspace bash -s -- --internal-restore \
-    "$remote_directory/sources.conf" "$remote_credentials" "$remote_auth" "$browser" < "$script_path"
-  compose exec -T workspace sh -c 'rm -f -- "$1/sources.conf" "$1/credentials.conf" "$1/download.netrc"' sh "$remote_directory"
+    "$remote_directory/sources.conf" "$remote_directory/NuGet.Config" "$remote_directory/.npmrc" "$browser" "$authenticate" < "$script_path"
+  compose exec -T workspace sh -c 'rm -f -- "$1/sources.conf" "$1/NuGet.Config" "$1/.npmrc"' sh "$remote_directory"
+  run "Authenticated workspace smoke test" "Inspect the pinned EF tool and workspace dependencies." \
+    compose exec -T workspace bash scripts/smoke-test.sh
   run "Applying database migrations" "Check the database connection and migration error; startup does not reset data." \
     compose exec -T workspace dotnet run --project src/ItemOrganizer.Database --no-restore -- migrate
   stop_on_exit=true

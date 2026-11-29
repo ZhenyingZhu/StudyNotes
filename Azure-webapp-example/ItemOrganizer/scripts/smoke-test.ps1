@@ -1,0 +1,7 @@
+. "$PSScriptRoot\wsl-dispatch.ps1"
+try {
+    exit (Invoke-ItemOrganizerWsl -ScriptName smoke-test -ScriptArguments $args)
+} catch {
+    Write-Error $_ -ErrorAction Continue
+    exit 1
+}

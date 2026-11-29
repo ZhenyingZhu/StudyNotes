@@ -31,16 +31,17 @@ objects.
 
 ### Requirements
 
-Use native Ubuntu or Ubuntu inside Windows WSL 2, with standalone Docker Engine,
-Compose v2, Buildx, Git, and VS Code with Dev Containers (plus WSL on Windows).
+Use Windows PowerShell or native Ubuntu with Git. The opt-in prerequisite
+installer provisions WSL 2 Ubuntu when needed on Windows, standalone Docker
+Engine, Compose v2, Buildx and the workspace tools. VS Code with Dev Containers
+is optional.
 Docker Desktop is not used. The existing containers remain Debian-based and
 support x64 and ARM64. Project SDKs, builds, and servers run in the workspace
 container; normal startup never installs or reconfigures host tooling.
 
-The revised Windows launchers, prerequisite provisioning and native source
-configuration design is approved but not implemented or validated. See the
-[confirmed environment design](docs/design/development-environment.md).
-The commands below describe the existing Linux startup workflow.
+See the [environment design](docs/design/development-environment.md) for
+installation and authentication boundaries, and [PLAN.md](PLAN.md) for
+validation status.
 
 **Configure download access before starting.** The checked-in
 [sources.conf](sources.conf) is the active manifest. It references external
@@ -50,7 +51,7 @@ directly in the manifest. Public NuGet/npm examples are in
 [docs/source-examples](docs/source-examples/README.md); copy and configure
 them outside the checkout without overwriting your existing files.
 Keep private feed details and credentials out of Git. Examples are never
-loaded automatically. Startup integration with this revised format is pending.
+loaded automatically.
 
 If these sources are unavailable or prohibited in your environment, read
 [package-source setup](docs/DEVELOPMENT.md#choose-the-package-sources-for-your-environment)
@@ -59,17 +60,34 @@ to a public or internal feed. No fully offline bootstrap is supported.
 
 ### Start and explore
 
-Run this from the Item Organizer directory in an Ubuntu or WSL Ubuntu terminal:
+Run from the Item Organizer directory. Provision prerequisites only with
+administrator approval; normal startup does not install host tooling.
+
+Windows PowerShell (elevate only for installation):
+
+```powershell
+.\scripts\install-prerequisites.ps1 --install --sources .\sources.conf
+.\scripts\start-environment.ps1 --sources .\sources.conf --mode mock --authenticate
+```
+
+If a new Ubuntu distribution needs first-run account initialization, follow
+the installer's instructions. It never restarts Windows or grants Docker
+access silently.
+
+Native Ubuntu:
 
 ```bash
-bash scripts/start-environment.sh --sources /path/outside/checkout/sources.conf --mode mock
+sudo bash scripts/install-prerequisites.sh --install --sources ./sources.conf
+bash scripts/start-environment.sh --sources ./sources.conf --mode mock --authenticate
 ```
 
 The bootstrap creates missing local configuration files without overwriting
 existing ones, starts the Docker services, restores dependencies, applies
 database migrations, and starts the API and frontend. Backend and frontend
-restores are integrated into this command. For authenticated feeds, add
-`--credentials /protected/path/credentials.conf`; see the development guide for
+restores are integrated into this command. `--authenticate` allows the
+workspace NuGet/npm credential providers to sign in; omit it when valid
+credentials are already available. Credentials come from native configuration
+or providers, not a custom `--credentials` file. See the development guide for
 other download/registry authentication files. Keep tokens out of source control,
 `.env`, command arguments, logs, images, and screenshots.
 
@@ -95,10 +113,22 @@ deleting stored data:
 docker compose stop
 ```
 
+On Windows, run Docker commands through the same selected Ubuntu distribution:
+
+```powershell
+wsl --distribution Ubuntu-24.04 --cd "$($PWD.Path)" --exec docker compose stop
+```
+
 To start again with the existing workspace image:
 
+```powershell
+.\scripts\start-environment.ps1 --sources .\sources.conf --mode mock --no-build
+```
+
+Or on native Ubuntu:
+
 ```bash
-bash scripts/start-environment.sh --sources /path/outside/checkout/sources.conf --mode mock --no-build
+bash scripts/start-environment.sh --sources ./sources.conf --mode mock --no-build
 ```
 
 If startup fails, use the [troubleshooting guide](docs/DEVELOPMENT.md#troubleshooting-identify-the-failing-step-first)
@@ -110,11 +140,20 @@ Complete the quick-start setup and package restore first. Stop the mock
 services with `docker compose stop` before starting live mode.
 
 You need access to an Azure OpenAI resource and a ready vision-capable model
-deployment. Supply your resource details from Ubuntu:
+deployment. Supply your resource details from Windows PowerShell:
+
+```powershell
+.\scripts\start-environment.ps1 --sources .\sources.conf --mode live --no-build `
+    --tenant-id <your-tenant-id> --endpoint <your-resource-https-endpoint> `
+    --deployment-name <your-deployment-name> --resource-group <your-resource-group> `
+    --resource-name <your-resource-name>
+```
+
+Or from native Ubuntu:
 
 ```bash
 bash scripts/start-environment.sh \
-    --sources /path/outside/checkout/sources.conf --mode live --no-build \
+    --sources ./sources.conf --mode live --no-build \
     --tenant-id <your-tenant-id> \
     --endpoint <your-resource-https-endpoint> \
     --deployment-name <your-deployment-name> \

@@ -4,6 +4,25 @@
 
 These are dated historical records, not evidence that the newly approved environment design has passed.
 
+## November 28, 2026 - Revised environment checkpoint
+
+- `bash tests/Scripts/start-environment.Tests.sh` passed 59 cases in actual
+  Ubuntu WSL 2. Docker and Azure operations are mocked, including partial
+  download resumption, failure propagation, native configuration preservation,
+  authentication ordering and lifecycle ownership.
+- `.\tests\Scripts\wsl-dispatch.Tests.ps1` passed 22 cases. WSL and host
+  provisioning are mocked; the suite does not prove a clean-host bootstrap.
+- The real Windows ACL checker succeeded when invoked through WSL.
+- The real Ubuntu Docker daemon, Compose and Buildx responded successfully.
+- Real build stages installed Azure CLI and .NET SDK 10.0.404 and checked
+  the base image's Node/pnpm versions. Final image/provider/smoke acceptance
+  has not passed. Artifact transfers repeatedly failed; a resumable rebuild
+  is in progress.
+- A disposable container downloaded and ran Bicep using HTTP/1.1. The same
+  transport did not eliminate partial transfers during the real image build.
+- `git diff --check` passed. Backend/frontend builds, application tests,
+  browser tests and real revised lifecycle acceptance have not been run.
+
 ## Recorded validation history
 
 These records describe the behavior at the time of each validation, not the

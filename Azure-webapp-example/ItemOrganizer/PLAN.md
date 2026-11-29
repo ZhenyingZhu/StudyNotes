@@ -29,9 +29,16 @@ analysis, explicit review and private crops have historical validation.
 Keyword search exists; semantic search is not implemented.
 
 The revised Windows/Ubuntu setup and tool-native external source configuration
-design is **approved, not implemented or end-to-end validated**. Provisional
-launcher/source changes are not proof of a working environment. Application
-and launcher implementation remain paused during this documentation task.
+is **being implemented; end-to-end acceptance remains pending**. Ubuntu WSL 2
+and standalone Docker Engine have been installed and checked. The revised
+scripts pass 59 mocked shell regressions and 22 mocked Windows regressions.
+The real workspace build remains in progress after interrupted artifact
+downloads; package authentication, application tests and runtime acceptance
+have not passed for this revision.
+
+The current changes are a work-in-progress checkpoint, not milestone
+completion. See the [latest environment status](docs/history/milestone-status.md#current-revision-status-november-28-2026)
+for implementation evidence and remaining gates.
 
 Detailed specifications live in `docs/design`; dated progress, revisions
 and validation evidence live in `docs/history`, not in the designs.
@@ -39,7 +46,7 @@ and validation evidence live in `docs/history`, not in the designs.
 | Milestone | Outcome | Status | Detailed plan |
 |---|---|---|---|
 | 0 | Product, ownership and safety decisions | Approved and complete | [Product decisions](docs/design/milestone-0-decisions.md) |
-| 1 | Reproducible development environment | Historically complete; revised workflow acceptance blocked | [Environment](docs/design/milestone-1-environment.md) |
+| 1 | Reproducible development environment | Revision in progress; end-to-end acceptance pending | [Environment](docs/design/milestone-1-environment.md) |
 | 2 | Domain model and persistence | Historically verified; reopened persistence scope | [Persistence](docs/design/milestone-2-persistence.md) |
 | 3 | Read API and authorization | Implemented and verified | [Read API](docs/design/milestone-3-read-api.md) |
 | 4 | Manual inventory and assignments | Complete and verified | [Inventory](docs/design/milestone-4-inventory.md) |
@@ -68,8 +75,8 @@ and validation evidence live in `docs/history`, not in the designs.
 
 ## Delivery sequence and quality gates
 
-Complete and validate the approved environment revision when implementation
-resumes. Resolve Milestone 6's remaining gate. The next product capability is
+Finish and validate the environment revision currently in progress.
+Resolve Milestone 6's remaining gate. The next product capability is
 Milestone 8A; complete its search gate before Milestones 9 and 10. Milestone
 8's waived feasibility gate does not block later work.
 

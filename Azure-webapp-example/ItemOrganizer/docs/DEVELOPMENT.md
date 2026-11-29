@@ -5,10 +5,9 @@ and milestone design links are in [PLAN.md](../PLAN.md). Technical
 specifications are in `docs/design`; dated progress and validation records
 are in `docs/history`.
 
-This guide describes the current Linux workflow. The revised
-[Windows/Ubuntu and native source design](design/development-environment.md)
-is approved, not implemented or validated; it supersedes conflicting design
-decisions here without establishing that the new commands work.
+This guide describes the Windows PowerShell and native Ubuntu interfaces.
+See the [environment design](design/development-environment.md) for contracts
+and [PLAN.md](../PLAN.md) for implementation and validation status.
 
 ## Contents
 
@@ -22,25 +21,37 @@ decisions here without establishing that the new commands work.
 
 ## Before you start
 
-Use native Ubuntu or Ubuntu inside WSL 2, with systemd, standalone Docker
-Engine, the Docker CLI, Compose v2, Buildx, Git, and VS Code. On Windows,
-connect VS Code to Ubuntu through its WSL extension before using Dev Containers.
+Use Windows PowerShell or native Ubuntu with Git. Docker runs on native Ubuntu
+or Ubuntu inside WSL 2 with systemd. VS Code and Dev Containers are optional;
+on Windows, the launchers invoke WSL without a separate Ubuntu terminal.
 The workspace and PostgreSQL images remain Debian-based. Application SDKs and
 tools run in the workspace, not on the host.
 
 Normal startup never installs software, uses sudo, or grants Docker permissions.
 For explicitly authorized machine provisioning only:
 
+Windows PowerShell, elevated:
+
+```powershell
+.\scripts\install-prerequisites.ps1 --install --sources .\sources.conf
+```
+
+Native Ubuntu:
+
 ```bash
-sudo bash scripts/install-prerequisites.sh --install --sources /external/sources.conf
+sudo bash scripts/install-prerequisites.sh --install --sources ./sources.conf
 ```
 
 The installer targets Ubuntu, requires systemd, uses only the configured signed
 repositories, and refuses conflicting packages instead of uninstalling them.
-It installs/starts Docker Engine, CLI, containerd, Compose and Buildx. It does
-not install Docker Desktop, Git, editors or application SDKs, or add users to
-the docker group. Git/editor and Windows WSL 2 prerequisites are
-administrator-managed separately. Future Docker upgrades also need approved
+It installs/starts Docker Engine, CLI, containerd, Compose and Buildx, then
+prepares the workspace with npm, .NET SDK and both Azure Artifacts credential
+providers. Windows additionally provisions missing WSL/Ubuntu and protects the
+referenced Windows NuGet/npm files with user/SYSTEM/Administrators ACLs.
+It does not install Docker Desktop, Git, editors or host application SDKs,
+or add users to the docker group. A new Ubuntu distribution still needs its
+normal-user account initialized; Windows restarts are always manual.
+Future Docker upgrades also need approved
 source configuration; this installer does not persist its temporary apt lists.
 
 Docker daemon access is root-equivalent on the Linux host, not limited to this
@@ -54,8 +65,6 @@ firewall/network policy determines access. No project image is published.
 The checked-in [sources.conf](../sources.conf) is the actual source manifest.
 Native configuration examples live in
 [source-examples](source-examples/README.md), not in a second manifest.
-The startup/installer migration to this format is pending; configuration
-preparation does not establish that bootstrap can consume it yet.
 
 Copy missing NuGet/npm example files outside the checkout, configure your approved
 feeds and set their absolute paths in `sources.conf`. The checked-in Windows
@@ -80,6 +89,7 @@ sources only and are not runtime defaults or fallbacks.
 | Windows/Ubuntu setup | `WSL_RELEASE_BASE_URI`, `UBUNTU_WSL_BASE_URI` |
 | .NET installer | `DOTNET_INSTALL_SCRIPT_URI`, `DOTNET_INSTALL_FEED_URI` |
 | Bicep/browser | `BICEP_RELEASE_BASE_URI`, `PLAYWRIGHT_DOWNLOAD_HOST` |
+| Credential-provider bootstrap | `NUGET_CREDENTIAL_PROVIDER_BASE_URI`, `NPM_CREDENTIAL_PROVIDER_REGISTRY_URI` |
 
 NuGet/npm read the external native files. The installer/build generates native
 apt configuration from the manifest's explicit URIs, using suites, components,
@@ -97,21 +107,17 @@ Native feed metadata/redirects still require approved proxy and network policy.
 
 ### Credential files and certificate trust
 
-For authenticated package feeds, pass `--credentials /external/credentials.conf`.
-Only the following optional pairs are accepted:
+NuGet uses the workspace credential provider and the native `NuGet.Config`.
+npm/pnpm uses `@microsoft/artifacts-npm-credprovider`, invoked before package
+installation with the selected `.npmrc`. Both providers are installed inside
+workspace, not on Windows or the WSL host.
 
-```text
-NUGET_USERNAME=<feed username>
-NUGET_PASSWORD=<feed password or Packaging Read token>
-NPM_USERNAME=<feed username>
-NPM_PASSWORD=<feed password or Packaging Read token>
-```
-
-This is a format illustration, not a file to commit. Both fields of a pair are
-required. Use protected external files (`chmod 600`) and secure transfer/storage
-appropriate to your organization. No package-token prompts are implemented.
-On WSL, keep credential files in Ubuntu's filesystem: Windows-mounted files may
-not provide enforceable Unix mode bits, and startup will not bypass that check.
+Use `--authenticate` for first sign-in or expired-token refresh. Ordinary
+startup validates npm credentials without initiating sign-in. Native
+configuration files may also contain feed credentials; keep them external
+and protected. `--credentials` is obsolete and rejected.
+Linux files require `chmod 600`; Windows-mounted files are checked using
+Windows ACLs rather than treating unenforceable Unix mode bits as protection.
 
 | Authentication need | Optional external file/directory |
 |---|---|
@@ -130,12 +136,13 @@ directory, not inherited registry credentials. Authenticated registries require
 the explicit protected external `config.json` with file-based `auths`; Docker
 credential-helper programs are not part of this workflow.
 
-Startup supplies temporary package credentials inside workspace, writes a
-NuGet config containing `<clear/>` and the configured feed, and writes npm
-registry/strict-TLS configuration. Authenticated content is removed on restore
-success or failure; configured source-only user files remain in the container.
-The file-derived registry and strict TLS are also enforced on the pnpm command,
-so a project or environment setting cannot override the selected registry.
+Startup transfers the original native files to private temporary workspace
+paths without reconstructing feed URLs or authentication fields. NuGet
+restores and EF-tool installation use the same config. npm authentication
+and pnpm use the selected temporary user config; conflicting `web/.npmrc`
+files are rejected instead of overriding the selected feed. The external
+originals are not overwritten. Credential-provider caches are private to the
+workspace user, and unprotected MSAL disk caching is disabled.
 Transferred credential inputs are deleted before server launch. Installation
 lifecycle scripts are disabled during pnpm restore to avoid dependency-owned
 downloads outside configured feeds.
@@ -148,13 +155,19 @@ is added. Azure resource login does not authenticate package feeds.
 
 ## Start the application
 
-Run commands in the Item Organizer directory from Ubuntu/WSL Ubuntu, not a
-Windows Docker Desktop context.
+Run commands in the Item Organizer directory from Windows PowerShell or
+native Ubuntu, not a Windows Docker Desktop context.
 
 ### Start with mock photo analysis
 
+```powershell
+.\scripts\start-environment.ps1 --sources .\sources.conf --mode mock
+```
+
+Or from native Ubuntu:
+
 ```bash
-bash scripts/start-environment.sh --sources /external/sources.conf --mode mock
+bash scripts/start-environment.sh --sources ./sources.conf --mode mock
 ```
 
 Missing `.env` and `web/.env.local` are copied from examples without overwriting
@@ -174,7 +187,8 @@ after readiness while leaving the servers running. Stop all containers with
 | `--detach` | Leave servers running after startup exits. |
 | `--validate-only` | Check existing workspace/tool/dependency and optional live prerequisites; no build, package restore, migration, server launch or Azure login. Configured missing dependency images may still be pulled and containers started. |
 | `--skip-application-start` | Build/prepare/check the container environment without application restore/migration/startup. |
-| `--prepare-browser` | Download the explicitly configured Chromium archive, validate its locked version and prepare it for browser tests. |
+| `--prepare-browser` | Let the locked Playwright package install Chromium from `PLAYWRIGHT_DOWNLOAD_HOST`. |
+| `--authenticate` | Allow workspace NuGet/npm provider sign-in and credential refresh before package restore. |
 | `--custom-ca` | Add an approved container CA during build; incompatible with `--no-build`. |
 
 Logs are inside workspace at `/tmp/itemorganizer/api.log` and `frontend.log`.
@@ -185,8 +199,17 @@ its writable filesystem; Compose recreation does not.
 
 ### Start with real photo identification
 
+```powershell
+.\scripts\start-environment.ps1 --sources .\sources.conf --mode live --no-build `
+  --endpoint <resource-https-endpoint> --deployment-name <deployment-name> `
+  --resource-name <resource-name> --resource-group <resource-group> `
+  --tenant-id <tenant-id>
+```
+
+Or on native Ubuntu:
+
 ```bash
-bash scripts/start-environment.sh --sources /external/sources.conf --mode live --no-build \
+bash scripts/start-environment.sh --sources ./sources.conf --mode live --no-build \
   --endpoint <resource-https-endpoint> --deployment-name <deployment-name> \
   --resource-name <resource-name> --resource-group <resource-group> \
   --tenant-id <tenant-id>
@@ -209,13 +232,13 @@ Invalid model geometry may be omitted with a warning; draw/correct it manually.
 |---|---|
 | Missing/inaccessible Docker Engine | Ask the administrator to verify systemd Docker service and approved user access. Normal startup does not change host permissions. |
 | Desktop or Windows container engine detected | Use standalone Docker Engine inside Ubuntu, not Desktop's context/distributions. |
-| Missing/invalid source key | Correct the external file; no runtime default or environment override exists. |
-| HTTP 401/403 | Check the correct credential file, token validity/read scope and account feed access. Azure login is separate. |
+| Missing/invalid source key | Correct the project manifest or external native config; no runtime default or environment override exists. |
+| HTTP 401/403 | Run with `--authenticate` or check native credentials, token validity/read scope and account feed access. Azure resource login is separate. |
 | TLS error | Check the actual requested endpoint and approved host/daemon/container CA trust. Never disable verification. |
 | Local workspace image missing | Run startup without `--no-build`; the project image is never pulled from a registry. |
 | Azure session/deployment check fails | Sign in inside workspace and verify tenant, subscription, resource identifiers and permissions. |
 | Another configuration/server owns ports | Stop the existing launcher/containers before changing modes. |
-| Browser archive/version error | Match the external Chromium URL to the locked Playwright browser version and rerun `--prepare-browser`. |
+| Browser download error | Check the manifest's Playwright download host and locked package version; rerun `--prepare-browser`. |
 | Cleanup fails | Stop/remove workspace before sharing it; inspect the reported error and avoid leaving temporary credentials behind. |
 
 ```bash
@@ -273,6 +296,15 @@ docker compose exec -T workspace pnpm -C web test
 bash tests/Scripts/start-environment.Tests.sh
 ```
 
+For Windows script regressions, run:
+
+```powershell
+.\tests\Scripts\wsl-dispatch.Tests.ps1
+```
+
+Run Docker commands on Windows through the same selected Ubuntu distribution,
+for example `wsl --distribution Ubuntu-24.04 --cd "$($PWD.Path)" --exec docker compose ps`.
+
 Prepare browser tests through unified startup with `--prepare-browser` and the
 external source/credential files. Then stop its API/frontend (Ctrl+C, or
 `docker compose stop` for detached startup and restart dependency containers):
@@ -282,8 +314,9 @@ docker compose up -d --wait --no-build workspace
 docker compose exec -T workspace pnpm -C web test:e2e
 ```
 
-The browser command resets/seeds the database and starts test servers, but no
-longer invokes Playwright's automatic browser/dependency downloads. Chromium
+The browser command resets/seeds the database and starts test servers. Prepare
+the browser beforehand through the locked Playwright package and configured
+download host; the test command does not install dependencies. Chromium
 Linux libraries are installed during workspace build from configured Debian
 sources. Test traces/reports remain ignored. Script regressions use mocked
 Docker/Azure and do not establish native Ubuntu/WSL end-to-end validation.
