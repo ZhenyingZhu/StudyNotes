@@ -16,7 +16,7 @@ establish measured recognition quality or remove runtime safety requirements.
 
 ## Milestone 1 - Environment status
 
-## Current revision status (November 28, 2026)
+## Current revision status (November 29, 2026)
 
 The Windows/Ubuntu and native-source design was approved on November 27, 2026.
 It replaces the earlier manual Ubuntu-terminal workflow, separately
@@ -34,22 +34,29 @@ module resolution. There are 59 passing shell regression cases on actual
 Ubuntu and 22 passing Windows regression cases; Docker/Azure and WSL
 provisioning respectively are mocked in those suites.
 
-**Workspace build:** apt/Azure CLI and .NET SDK 10.0.404 installation stages
-completed and are cached. No complete workspace image or successful workspace
-smoke test is established. Bicep downloads repeatedly suffered connection
-resets and partial transfers. Bounded retries, resumable temporary downloads
-and corrected LF-only provider pins are implemented. A rebuild is running
-at this checkpoint; its outcome is not yet known.
+**Workspace and restore:** The image built and the tools/providers executed
+as `node`. Real Compose service health and pre-restore smoke checks passed.
+Corrected root-owned SDK/cache parents and repaired stale Linux metadata on
+generated build outputs. Restore reached private NuGet authentication but
+failed with HTTP 401; the user reported rejected Microsoft sign-in. Exact
+account/application/policy cause remains undiagnosed. npm restore and
+application acceptance have not passed.
 
-**Remaining gates:** finish the real image build; verify npm and both native
-credential providers as the workspace user; authenticate the configured
-private feeds; restore packages; run workspace smoke checks, application
-builds/tests and browser tests; verify Windows reachability and real startup,
-detach/restart and interruption cleanup. Native Ubuntu and Windows ARM64
-acceptance for the revised workflow have not passed.
+**Windows host review:** Actual WSL idle shutdown stopped Docker between
+commands. A smaller WSL runtime would still need userspace and lifetime
+management. The proposed no-Ubuntu runtime and a native Windows alternative
+are under review, not implemented replacements. See the
+[findings](environment-revisions.md#november-29-2026---findings-and-windows-alternatives).
+
+**Remaining gates:** select the Windows approach; establish approved
+private-feed authorization; restore dependencies and install EF/browser
+tools; run application builds/tests and browser tests; verify host access,
+real startup, detach/restart and interruption cleanup. Native Ubuntu and
+Windows ARM64 full acceptance for the revised workflow have not passed.
 
 The user requested a commit/push of the current work-in-progress checkpoint
-before these end-to-end gates pass. This does not mark Milestone 1 complete.
+before these end-to-end gates pass, then requested this findings checkpoint
+before further environment changes. This does not mark Milestone 1 complete.
 Earlier validation below remains historical, not acceptance of this revision.
 
 **Current validation status (October 3, 2026):**

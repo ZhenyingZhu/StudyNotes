@@ -31,6 +31,11 @@ objects.
 
 ### Requirements
 
+**Windows environment under review:** The scripts below implement the
+Ubuntu/WSL container prototype. Neither the proposed minimal WSL runtime nor
+the native Windows alternative is implemented. Private-feed restore and
+end-to-end acceptance remain blocked. See [PLAN.md](PLAN.md).
+
 Use Windows PowerShell or native Ubuntu with Git. The opt-in prerequisite
 installer provisions WSL 2 Ubuntu when needed on Windows, standalone Docker
 Engine, Compose v2, Buildx and the workspace tools. VS Code with Dev Containers

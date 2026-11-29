@@ -21,6 +21,12 @@ and [PLAN.md](../PLAN.md) for implementation and validation status.
 
 ## Before you start
 
+**Windows approach under review:** The Windows commands below document the
+existing Ubuntu/WSL prototype. A minimal managed WSL runtime and native
+Windows development are alternatives, neither implemented nor validated.
+See [PLAN.md](../PLAN.md) and the
+[environment design](design/development-environment.md).
+
 Use Windows PowerShell or native Ubuntu with Git. Docker runs on native Ubuntu
 or Ubuntu inside WSL 2 with systemd. VS Code and Dev Containers are optional;
 on Windows, the launchers invoke WSL without a separate Ubuntu terminal.

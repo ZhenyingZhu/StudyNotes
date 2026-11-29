@@ -4,6 +4,55 @@
 
 This archive preserves earlier environment/source decisions and their dated validation. It is not the current design or a working setup guide.
 
+## November 29, 2026 - Findings and Windows alternatives
+
+The Linux workspace is not inherently nonfunctional: the real image built,
+its tools executed as the non-root `node` user, and PostgreSQL/Azurite and
+pre-restore connectivity checks passed. Complete application acceptance did
+not pass. The following problems must not be treated as one Ubuntu failure:
+
+| Finding | Cause and implication |
+|---|---|
+| Ubuntu account setup interrupted progress | A normal Ubuntu user was incorrectly treated as mandatory for provisioning. Existing root access could provision Docker; application tools still run as `node`. |
+| Artifact downloads repeatedly failed | Network resets/partial transfers, not an Ubuntu requirement. Resumable downloads and corrected LF-only pins allowed the real image to build. |
+| .NET first-use failed | The Dockerfile created `.dotnet` and `.local` parents as root. Corrected ownership and an image-build first-use check succeeded. |
+| Existing `obj` outputs rejected writes | Persisted NTFS Linux metadata recorded root ownership. A temporary metadata-enabled filesystem view repaired only generated `bin`/`obj` ownership; source files and Windows ACLs were not changed. |
+| Docker stopped between Windows commands | WSL shut down its distribution after the last Windows connection closed. Docker systemd logs confirmed stop/restart; systemd services alone did not hold the distribution alive. |
+| Replacing Ubuntu with a smaller WSL runtime | Removes Ubuntu setup but does not remove Docker's Linux-userspace requirement or WSL lifetime management. A bare Linux kernel is insufficient. |
+| Private NuGet restore failed | Browser/device sign-in was rejected and restore returned HTTP 401. Exact account, application-access or organizational-policy cause is unknown; feed permissions alone have not been diagnosed. |
+| Direct Windows restore selected .NET 8 | The host command used SDK 8.0.428 against .NET 10 projects. SDK 10.0.404 was installed in the container, not on Windows. |
+
+`dotnet restore --interactive` allows a credential provider to request sign-in
+when credentials are missing. It is not required when valid credentials are
+already available. Package authorization uses the Microsoft/Entra account
+selected in the browser, not the Ubuntu root or workspace `node` account.
+Package-feed authentication is separate from Azure resource deployment.
+Authentication must follow organizational policy; no source fallback or
+permission change was made. Passwords, device codes and account identifiers
+are deliberately excluded from this record.
+
+### Native Windows alternative
+
+.NET 10, Node/npm/pnpm, the NuGet/npm credential providers, builds, tests,
+application servers and Playwright have Windows-supported tooling. Linux
+containers were a reproducibility choice, not an inherent application
+requirement. Native Windows development could remove Docker, WSL and Ubuntu.
+It would need PostgreSQL installed as a Windows service or an explicitly
+configured external database, plus Azurite running through Node/npm.
+
+This is tooling feasibility, not proof that the whole application and browser
+suite pass on Windows. Dependency provisioning, service ownership, startup/
+cleanup, source configuration and authentication require a Windows design
+and real validation. Changing OS does not guarantee private-feed access;
+an approved authentication method and account authorization still need to
+be established.
+
+The minimal WSL proposal is retained for comparison. Final Windows host
+selection is pending; neither replacement was installed. Temporary
+validation/sign-in helpers were stopped. Existing Ubuntu, images and data
+were not removed. Native Windows migration is not authorized by this
+documentation checkpoint.
+
 ## November 28, 2026 - Implementation checkpoint
 
 With explicit administrator approval, installed Ubuntu-24.04 under WSL 2
@@ -22,7 +71,7 @@ Real workspace builds exposed interrupted artifact transfers and CRLF
 corruption of sourced provider pins. Corrected pin line endings and added
 bounded, resumable downloads; final build and runtime acceptance remain
 pending. This work-in-progress checkpoint is committed at the user's request,
-not recorded as a completed environment. See [current status](milestone-status.md#current-revision-status-november-28-2026)
+not recorded as a completed environment. See [current status](milestone-status.md#current-revision-status-november-29-2026)
 and [validation evidence](validation-history.md#november-28-2026---revised-environment-checkpoint).
 
 ## Historical environment design and revision evidence

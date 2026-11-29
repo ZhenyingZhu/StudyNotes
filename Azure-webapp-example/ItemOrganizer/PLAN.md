@@ -17,10 +17,11 @@ detections become inventory, and expose APIs for other tools.
 - Production targets Azure Static Web Apps and App Service's managed runtime,
   with Bicep infrastructure and GitHub Actions delivery.
 
-Development supports Windows and native Ubuntu using the same Linux
-containers. Windows commands automatically invoke Docker Engine in WSL 2
-Ubuntu; native Ubuntu runs Docker Engine directly. SDKs, builds, tests and
-application servers remain inside the workspace container.
+The Windows development-host approach is **under review**. The implemented
+prototype uses Linux containers through Ubuntu in WSL 2. A minimal managed
+WSL runtime without Ubuntu and a fully native Windows setup are alternatives,
+not completed replacements. Native Ubuntu remains a supported Linux target.
+Production architecture is unchanged by this development-host review.
 
 ## Current status
 
@@ -28,16 +29,24 @@ The plan is accepted. Manual inventory, secure photo ingestion, asynchronous
 analysis, explicit review and private crops have historical validation.
 Keyword search exists; semantic search is not implemented.
 
-The revised Windows/Ubuntu setup and tool-native external source configuration
-is **being implemented; end-to-end acceptance remains pending**. Ubuntu WSL 2
-and standalone Docker Engine have been installed and checked. The revised
-scripts pass 59 mocked shell regressions and 22 mocked Windows regressions.
-The real workspace build remains in progress after interrupted artifact
-downloads; package authentication, application tests and runtime acceptance
-have not passed for this revision.
+The Ubuntu-host prototype built the workspace image and passed real
+pre-restore smoke checks, plus 59 mocked shell and 22 mocked Windows
+regressions. Runtime testing exposed WSL idle shutdown, root-owned SDK/cache
+directories and stale Linux ownership metadata on generated build outputs.
+The ownership fixes allowed restore to reach private-feed authentication.
+
+Private NuGet restore is **blocked by rejected Microsoft sign-in**. The exact
+account/application/policy restriction is not established. This is separate
+from Linux runtime problems; changing operating systems does not guarantee
+feed access. Application builds, tests and lifecycle acceptance remain pending.
+
+Native Windows tools are available for the application stack, but that
+alternative has not been implemented or validated. It would require a
+Windows-compatible PostgreSQL service or external database and Azurite
+running on Windows, rather than the existing Linux service containers.
 
 The current changes are a work-in-progress checkpoint, not milestone
-completion. See the [latest environment status](docs/history/milestone-status.md#current-revision-status-november-28-2026)
+completion. See the [latest environment status](docs/history/milestone-status.md#current-revision-status-november-29-2026)
 for implementation evidence and remaining gates.
 
 Detailed specifications live in `docs/design`; dated progress, revisions
@@ -46,7 +55,7 @@ and validation evidence live in `docs/history`, not in the designs.
 | Milestone | Outcome | Status | Detailed plan |
 |---|---|---|---|
 | 0 | Product, ownership and safety decisions | Approved and complete | [Product decisions](docs/design/milestone-0-decisions.md) |
-| 1 | Reproducible development environment | Revision in progress; end-to-end acceptance pending | [Environment](docs/design/milestone-1-environment.md) |
+| 1 | Reproducible development environment | Windows host approach under review; private-feed restore blocked | [Environment](docs/design/milestone-1-environment.md) |
 | 2 | Domain model and persistence | Historically verified; reopened persistence scope | [Persistence](docs/design/milestone-2-persistence.md) |
 | 3 | Read API and authorization | Implemented and verified | [Read API](docs/design/milestone-3-read-api.md) |
 | 4 | Manual inventory and assignments | Complete and verified | [Inventory](docs/design/milestone-4-inventory.md) |
@@ -60,14 +69,15 @@ and validation evidence live in `docs/history`, not in the designs.
 
 ## Shared designs and evidence
 
-- [Confirmed Windows/Ubuntu setup and native source configuration](docs/design/development-environment.md):
-  installer responsibilities, automatic Windows dispatch, external
+- [WSL 2/native Ubuntu setup and native source configuration](docs/design/development-environment.md):
+  proposed container-host replacement, installer responsibilities, external
   NuGet/npm configurations, credential-helper provisioning, lifecycle and
   command examples.
 - [API contract](docs/design/api-contract.md): routes, representations,
   authorization, concurrency and errors.
 - [Milestone status and revision records](docs/history/milestone-status.md).
 - [Historical environment recipes](docs/history/environment-revisions.md).
+- [Environment findings and Windows alternatives](docs/history/environment-revisions.md#november-29-2026---findings-and-windows-alternatives).
 - [Historical validation records](docs/history/validation-history.md):
   evidence at the time of each run, not validation of subsequent revisions.
 - [Development guide](docs/DEVELOPMENT.md): current usage and diagnostics.
@@ -75,7 +85,8 @@ and validation evidence live in `docs/history`, not in the designs.
 
 ## Delivery sequence and quality gates
 
-Finish and validate the environment revision currently in progress.
+Select the Windows host approach and resolve approved private-feed access
+before completing environment implementation and end-to-end validation.
 Resolve Milestone 6's remaining gate. The next product capability is
 Milestone 8A; complete its search gate before Milestones 9 and 10. Milestone
 8's waived feasibility gate does not block later work.

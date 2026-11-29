@@ -4,6 +4,32 @@
 
 These are dated historical records, not evidence that the newly approved environment design has passed.
 
+## November 28-29, 2026 - Real workspace and restore findings
+
+- The actual workspace image built and persisted. As `node`, verified .NET
+  SDK 10.0.404, Node 22.16.0, npm 10.9.2, pnpm 10.11.0, Bicep 0.37.4,
+  npm credential-provider package 1.2.2 and NuGet provider 2.0.6.
+- NuGet standalone help initially spun while formatting a zero-width
+  terminal. Supplying real terminal dimensions made help exit successfully;
+  this was not a feed authorization test.
+- The real workspace, PostgreSQL and Azurite became healthy. The pre-restore
+  toolchain/container-network smoke test passed.
+- Real restore exposed root-owned SDK/cache directories. The corrected
+  Dockerfile rebuilt and its non-root .NET first-use check passed.
+- Existing generated outputs contained root-owned Linux metadata on NTFS.
+  Scoped metadata ownership repair let the Domain project restore and
+  dependency-bearing projects reach the configured private feed.
+- NuGet device authorization timed out; solution restore failed with HTTP
+  401. The user subsequently reported rejected Microsoft sign-in. No
+  authorized private NuGet/npm restore, EF installation, application builds,
+  application tests or browser acceptance is established.
+- Docker journal stop/restart entries confirmed WSL lifetime loss between
+  short Windows commands. An orphaned Linux sleep did not prevent it;
+  a temporary active Windows WSL connection kept services running for
+  validation. That helper and the pending sign-in were later stopped.
+- Windows host SDK 8.0.428 returned NETSDK1045 for the .NET 10 project.
+  This was not the container restore command or an authentication error.
+
 ## November 28, 2026 - Revised environment checkpoint
 
 - `bash tests/Scripts/start-environment.Tests.sh` passed 59 cases in actual

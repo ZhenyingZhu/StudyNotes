@@ -2,6 +2,11 @@
 
 [High-level plan](../../PLAN.md) | [Environment architecture and commands](development-environment.md)
 
+**Status:** The container workflow below is a proposed option while the
+Windows host approach is under review. Native Windows development is viable
+at the tooling level but requires its own dependency/service and acceptance
+design; it is not implemented by these scripts.
+
 ## Scope
 
 Provide reproducible development on Windows and native Ubuntu without
@@ -12,7 +17,8 @@ workspace, PostgreSQL and Azurite containers.
 
 | Component | Responsibility |
 |---|---|
-| Windows entry scripts | Invoke the selected WSL 2 Ubuntu distribution, translate paths and supervise the shared Linux command |
+| Windows managed runtime | Minimal Linux userspace on WSL 2 with Docker Engine and managed lifetime; no Ubuntu or Docker Desktop |
+| Windows entry scripts | Invoke the project-managed WSL 2 runtime, translate paths and supervise the shared Linux command |
 | Linux entry scripts | Check/install prerequisites when explicitly requested, coordinate containers and application processes |
 | Workspace image | Pinned .NET SDK, Node.js, pnpm, EF CLI, Azure CLI, Bicep, Azure Artifacts Credential Provider and development utilities |
 | Workspace npm authentication helper | Installer-provisioned `@microsoft/artifacts-npm-credprovider`; authenticate the selected `.npmrc` before pnpm installation |
@@ -90,6 +96,12 @@ verify pinned versions, start healthy dependencies, restore packages, apply
 migrations, complete mock startup and expose the application to the host
 browser. A second supported machine must reproduce this without
 machine-specific source defaults.
+
+Windows acceptance must run without Ubuntu installed, manual Linux account
+setup or an open Linux terminal. WSL supplies the kernel; the installer
+supplies Docker's minimal userspace and manages runtime lifetime. Docker and
+database/storage services must survive launcher exit and WSL idle intervals.
+The same Debian workspace and pinned tools remain in use.
 
 Verify data persistence, cache ownership, external configuration, credentials,
 no unconfigured fallback, all four command entry points, prerequisite

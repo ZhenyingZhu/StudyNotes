@@ -2,6 +2,11 @@
 
 [High-level plan](../../PLAN.md) | [Milestone 1](milestone-1-environment.md)
 
+**Status:** Proposed container-host replacement, not a completed or finally
+selected Windows setup. A native Windows alternative is also under review.
+See the [recorded findings](../history/environment-revisions.md#november-29-2026---findings-and-windows-alternatives).
+The contracts below describe the container option, not a native Windows implementation.
+
 ## Scope
 
 Provide the same containerized development workflow from Windows PowerShell
@@ -16,11 +21,11 @@ package managers perform their own downloads.
 |---|---|---|
 | User command entry | Windows PowerShell | Ubuntu terminal |
 | Entry scripts | Thin `.ps1` launchers | Shared `.sh` scripts |
-| Docker Engine host | Ubuntu inside WSL 2 | Ubuntu directly |
-| Linux container execution | Existing WSL distribution is invoked automatically | Direct Docker invocation |
+| Docker Engine host | Installer-managed minimal Linux runtime on WSL 2; no Ubuntu | Ubuntu directly |
+| Linux container execution | Managed WSL runtime is invoked automatically | Direct Docker invocation |
 
 ```text
-Windows PowerShell -> .ps1 launcher -> WSL 2 Ubuntu -> shared .sh script
+Windows PowerShell -> .ps1 launcher -> managed WSL 2 runtime -> shared .sh script
 Native Ubuntu terminal ----------------------------> shared .sh script
                                                            |
                                                      Docker Engine
@@ -31,39 +36,44 @@ Native Ubuntu terminal ----------------------------> shared .sh script
                  tools, API, frontend                   metadata   blobs/queue
 ```
 
-The Windows launcher invokes WSL automatically. The user does not open an
-Ubuntu terminal first. Docker Engine runs Linux containers on both platforms;
-WSL supplies the Linux kernel on Windows. Docker Desktop and native Windows
-container images are outside the design.
+The Windows launcher invokes WSL automatically. Windows setup does not install
+Ubuntu, require a Linux username/password, or require an open Linux terminal.
+WSL 2 supplies Microsoft's Linux kernel; Docker Engine still needs Linux
+userspace, libraries and a filesystem. The installer packages and registers
+that minimal runtime internally rather than using a user-managed Ubuntu
+distribution. Docker Desktop and native Windows container images are outside
+the design. This is not Docker execution in a bare kernel.
 
 Both platforms share the Debian-based workspace, PostgreSQL and Azurite
 containers. SDKs, restores, migrations, builds, tests, API and frontend servers
 run inside workspace, not on the host. Windows launchers dispatch to the
 shared Linux logic rather than duplicating it.
 
-Ubuntu is the Docker host, not the distribution inside every container.
+The managed WSL runtime is the Windows Docker host; native Ubuntu remains
+the supported Linux host.
 The workspace and PostgreSQL images provide Debian userspace and share the
 Linux host kernel. Docker Engine is not installed inside workspace, and
 container/host distributions do not need to match.
 
 ### Windows dispatch contract
 
-Each `.ps1` entry selects the Ubuntu distribution, translates Windows paths,
+Each `.ps1` entry addresses the project-managed WSL runtime, translates Windows paths,
 and invokes the matching `.sh` command with the original arguments.
 Linux absolute paths remain unchanged. Paths with spaces and argument values
 must be forwarded as literal values, not interpolated into executable shell
 text. The Linux command's output and exit status are returned to PowerShell.
 
-`--distribution` selects an existing Ubuntu distribution. Without explicit
-selection, use the sole eligible Ubuntu WSL 2 distribution. If selection is
-ambiguous, stop and request an explicit distribution; do not choose another
-host or Docker context silently.
+Use a deterministic project-owned runtime registration and validate its
+identity and compatibility. Do not discover, select, convert or reuse the
+user's Ubuntu or other personal distributions. Do not choose another host
+or Docker context silently.
 
-Only the prerequisite installer may provision a missing WSL/Ubuntu
+Only the prerequisite installer may provision a missing WSL/managed-runtime
 environment. Other commands reject missing prerequisites before performing
 application work.
 The prerequisite `.ps1` entry owns Windows platform provisioning;
-the shared Linux installer provisions Docker and workspace credential providers.
+the native Ubuntu installer retains its platform-specific Docker provisioning.
+Both paths prepare the same workspace and credential providers.
 
 ## Prerequisite installation
 
@@ -73,16 +83,23 @@ Docker access, or escalates privileges.
 
 On Windows, the opt-in installer:
 
-- Sets up WSL 2 and Ubuntu when missing, then installs standalone Docker
-  Engine and its required CLI, Compose and Buildx components inside Ubuntu.
-- Reuses an existing Ubuntu WSL 2 distribution. Installs Ubuntu 24.04 LTS
-  only when none exists. Requires selection when several distributions exist;
-  it never guesses, replaces or deletes an existing distribution.
+- Sets up WSL 2 when missing and provisions the minimal managed Linux
+  filesystem/runtime containing Docker Engine, CLI, containerd, Compose and
+  Buildx. Runtime packaging, sources, versions and integrity must be verified
+  before implementation; a kernel alone is not an installable Docker host.
+- Reuses a compatible project-owned runtime and preserves its Docker data.
+  It never installs Ubuntu or replaces/deletes personal WSL distributions.
+  Runtime initialization is automatic, without normal-user account setup.
 - Stops with restart instructions if Windows needs a restart. It never
   restarts Windows automatically; the user restarts and reruns the installer.
-- Reports Windows elevation, Ubuntu account initialization, systemd, Docker
+- Reports Windows elevation, managed-runtime provisioning, Docker
   service/access and source failures explicitly. It does not silently grant
-  daemon access or make sockets world-writable.
+  daemon access or make sockets world-writable. Windows setup does not depend
+  on Ubuntu apt repositories or Ubuntu systemd services.
+- Provisions a runtime controller that manages Docker's WSL connection and
+  lifetime independently of application launchers. Docker must remain
+  available after a Windows command exits; an open terminal, global WSL
+  idle-timeout changes or manual keep-alive commands are not prerequisites.
 
 On native Ubuntu, the opt-in installer installs Docker Engine directly.
 Installing or reconfiguring project SDKs on the host is not part of setup.
@@ -98,15 +115,17 @@ The installation flow is:
 
 1. Require `--install`; validate the project manifest, referenced NuGet/npm
    files and administrative prerequisites before changing the host.
-2. On Windows, inspect WSL and Ubuntu. Reuse the selected distribution, or
-   provision the missing platform/distribution from configured installation
+2. On Windows, inspect WSL and the project-owned runtime. Reuse a compatible
+   runtime, or provision the missing platform/runtime from configured installation
    inputs. If a Windows restart is required, stop and report that installation
    must resume after the user restarts.
-3. Inside the selected Ubuntu environment, check systemd and existing Docker
+3. On Windows, validate managed-runtime identity, Docker compatibility and
+   controller readiness. On native Ubuntu, check systemd and existing Docker
    packages. Report incompatible installations rather than uninstalling them.
-4. Generate native apt repository configuration from the project manifest,
-   provision the configured signing keys, and use apt to install
-   Docker Engine, CLI, containerd, Compose and Buildx; start the Docker service.
+4. Provision Docker using the selected platform's supported native mechanism
+   and configured, pinned inputs. On native Ubuntu, generate apt configuration
+   from the manifest and provision signing keys. Windows uses the managed
+   runtime's verified packaging, not the Ubuntu installer.
 5. Verify the Engine connection and plugins. Report any remaining
    administrator-managed Docker access requirements.
 6. On both platforms, build or prepare the workspace tool environment with
@@ -152,7 +171,7 @@ Windows/workspace development user, not the elevated installer account.
 
 | Script pair | Responsibility |
 |---|---|
-| `install-prerequisites.ps1` / `.sh` | Explicit `--install` Docker and workspace tool/provider provisioning; Windows additionally provisions missing WSL/Ubuntu |
+| `install-prerequisites.ps1` / `.sh` | Explicit `--install` Docker and workspace tool/provider provisioning; Windows additionally provisions WSL and its minimal managed runtime/controller |
 | `start-environment.ps1` / `.sh` | Complete non-destructive startup: check prerequisites, prepare configuration, build/reuse images, start services, restore packages, apply migrations, start API/frontend, verify readiness |
 | `smoke-test.ps1` / `.sh` | Check existing workspace tools and dependency connectivity; no installation, service startup or database reset |
 | `reset-and-seed.ps1` / `.sh` | Separate destructive database reset and representative seeding; requires `--confirm` |
@@ -169,8 +188,8 @@ applies migrations; it never silently resets data.
 ## Application startup sequence
 
 1. Load the project manifest and validate the inputs needed for the selected
-   mode. On Windows, dispatch to the selected existing WSL 2 distribution.
-2. Check Ubuntu, Docker Engine, Compose and Buildx. Missing prerequisites
+   mode. On Windows, dispatch to the existing project-managed WSL 2 runtime.
+2. Check the selected host runtime, Docker Engine, Compose and Buildx. Missing prerequisites
    produce an error directing the user to the separate installer.
 3. Create missing local application configuration without overwriting
    existing files. Resolve repository-pinned image/tool versions and the
@@ -202,6 +221,13 @@ unrelated processes. A foreground interrupt propagates through the Windows
 launcher to the shared Linux command so the same cleanup runs on both hosts.
 Detached success releases the launcher while retaining the application
 servers; detached startup failure still performs cleanup.
+
+WSL runtime lifetime is separate from application-process ownership.
+The controller must keep the Docker host available after foreground cleanup
+or detached startup without keeping an Ubuntu terminal open. Runtime shutdown
+must be explicit and must preserve Docker data. Merely importing a smaller
+root filesystem does not solve WSL idle shutdown; real host-lifetime tests
+are mandatory.
 
 ## Source configuration
 
@@ -264,7 +290,7 @@ apt's metadata, dependency, authentication or download handling.
 | Frontend packages | Native external `.npmrc`; pnpm handles registry metadata and packages |
 | Ubuntu/Debian packages, Docker installation, Azure CLI | Manifest repository/key URIs generate native apt configuration; apt handles packages |
 | Container images | Docker handles pulls from configured registries using repository-pinned image names/versions |
-| WSL/Ubuntu setup | Supported native installation mechanisms using explicit manifest inputs |
+| WSL/minimal runtime setup | Supported WSL installation/import and managed-runtime packaging using explicit pinned manifest inputs |
 | Standalone SDK/Bicep/browser inputs | Supported installers with configurable sources when available; otherwise a simple pinned-file download, not a custom package resolver |
 
 For example, the external `NuGet.Config` could contain this public-only source:
@@ -385,19 +411,18 @@ bash scripts/smoke-test.sh --host
 bash scripts/reset-and-seed.sh --confirm
 ```
 
-The Ubuntu installer requires appropriate administrator invocation, such as
-`sudo`; normal startup does not. Windows installation may request Windows
-elevation and Ubuntu administrator authentication only during opt-in setup.
-Use `--distribution` on Windows to explicitly select an existing Ubuntu
-distribution when needed. Application startup supports `--no-build` to reuse
+The native Ubuntu installer requires appropriate administrator invocation,
+such as `sudo`; normal startup does not. Windows installation may request
+Windows elevation only during opt-in setup; it must not prompt for an Ubuntu
+account or password. Application startup supports `--no-build` to reuse
 the local workspace image and `--detach` for explicit background operation.
 
 ## Acceptance gates
 
 - Test all four exact Windows commands and native Ubuntu counterparts, path
   translation, spaces/literal arguments, exit codes and prerequisite failures.
-- Validate opt-in provisioning, existing-distribution reuse, ambiguous
-  selection, restart/resume, administrator/account boundaries and no silent
+- Validate opt-in provisioning, compatible managed-runtime reuse, preservation
+  of personal distributions, restart/resume, administrator boundaries and no silent
   host changes during normal startup.
 - Verify native source configuration, credentials, pinned versions, missing
   inputs, unavailable sources and absence of unconfigured fallback.
@@ -411,6 +436,9 @@ the local workspace image and `--detach` for explicit background operation.
   restores, migrations, non-destructive startup and browser access.
 - Verify real Ctrl+C/process cleanup, detached operation, ownership and
   secret cleanup, including failure/interruption cases.
+- On Windows with no Ubuntu installed and no Linux terminal open, verify
+  Docker remains responsive after launchers exit and WSL's normal idle period
+  passes. Verify runtime-controller reuse, recovery and explicit shutdown.
 - Validate live Azure login/deployment checks and stop/restart versus
   recreation authentication separately with authorized Azure access.
 
