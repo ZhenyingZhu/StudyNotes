@@ -23,6 +23,13 @@ WSL runtime without Ubuntu and a fully native Windows setup are alternatives,
 not completed replacements. Native Ubuntu remains a supported Linux target.
 Production architecture is unchanged by this development-host review.
 
+Windows 10 is also available as a development-host option through WSL 2.
+The available Windows 10 Pro host (build 19045) supports WSL 2, but its WSL
+and Virtual Machine Platform features are currently disabled and no Linux
+distribution is registered. Using this option requires hardware virtualization,
+enabling those features, installing WSL 2 and Ubuntu, restarting as needed,
+and validating the development environment; compatibility is not validation.
+
 ## Current status
 
 The plan is accepted. Manual inventory, secure photo ingestion, asynchronous
