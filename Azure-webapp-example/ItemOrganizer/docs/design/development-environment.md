@@ -9,7 +9,7 @@ The contracts below describe the container option, not a native Windows implemen
 
 ## Scope
 
-Provide the same containerized development workflow from Windows PowerShell
+Provide the same containerized development workflow from PowerShell 7 on Windows
 and native Ubuntu. Four commands cover prerequisite installation, application
 startup, environment checks and explicit database reset. The project manifest
 references external NuGet/npm files and directly selects other sources;
@@ -19,13 +19,13 @@ package managers perform their own downloads.
 
 | Concern | Windows | Native Ubuntu |
 |---|---|---|
-| User command entry | Windows PowerShell | Ubuntu terminal |
+| User command entry | PowerShell 7 or later (`pwsh`) | Ubuntu terminal |
 | Entry scripts | Thin `.ps1` launchers | Shared `.sh` scripts |
 | Docker Engine host | Installer-managed minimal Linux runtime on WSL 2; no Ubuntu | Ubuntu directly |
 | Linux container execution | Managed WSL runtime is invoked automatically | Direct Docker invocation |
 
 ```text
-Windows PowerShell -> .ps1 launcher -> managed WSL 2 runtime -> shared .sh script
+PowerShell 7 (Windows) -> .ps1 launcher -> managed WSL 2 runtime -> shared .sh script
 Native Ubuntu terminal ----------------------------> shared .sh script
                                                            |
                                                      Docker Engine
@@ -56,6 +56,12 @@ Linux host kernel. Docker Engine is not installed inside workspace, and
 container/host distributions do not need to match.
 
 ### Windows dispatch contract
+
+PowerShell 7 or later is a separately installed host prerequisite. Every
+Windows script declares `#requires -Version 7.0` and rejects Windows PowerShell
+5.1 before doing work. Launch scripts with `pwsh`, not `powershell.exe`.
+Windows credential-file ACL checks invoked from WSL also use `pwsh.exe`,
+which must be available on the WSL PATH.
 
 Each `.ps1` entry addresses the project-managed WSL runtime, translates Windows paths,
 and invokes the matching `.sh` command with the original arguments.
@@ -393,10 +399,10 @@ review remains mandatory in either mode.
 
 `sources.conf` must contain every required input for the selected operation.
 
-From Windows PowerShell:
+From PowerShell 7 on Windows:
 
 ```powershell
-.\scripts\install-prerequisites.ps1 --install --sources .\sources.conf
+pwsh -NoProfile -File .\scripts\install-prerequisites.ps1 --install --sources .\sources.conf
 .\scripts\start-environment.ps1 --sources .\sources.conf --mode mock
 .\scripts\smoke-test.ps1
 .\scripts\reset-and-seed.ps1 --confirm

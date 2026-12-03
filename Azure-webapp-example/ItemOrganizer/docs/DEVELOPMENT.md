@@ -5,7 +5,7 @@ and milestone design links are in [PLAN.md](../PLAN.md). Technical
 specifications are in `docs/design`; dated progress and validation records
 are in `docs/history`.
 
-This guide describes the Windows PowerShell and native Ubuntu interfaces.
+This guide describes the PowerShell 7 on Windows and native Ubuntu interfaces.
 See the [environment design](design/development-environment.md) for contracts
 and [PLAN.md](../PLAN.md) for implementation and validation status.
 
@@ -27,7 +27,11 @@ Windows development are alternatives, neither implemented nor validated.
 See [PLAN.md](../PLAN.md) and the
 [environment design](design/development-environment.md).
 
-Use Windows PowerShell or native Ubuntu with Git. Docker runs on native Ubuntu
+Use PowerShell 7 or later (`pwsh`) on Windows, or native Ubuntu, with Git.
+Install PowerShell 7 separately before running these scripts; Windows
+PowerShell 5.1 (`powershell.exe`) is not supported. Ensure `pwsh.exe` is also
+available on the WSL PATH for Windows credential-file ACL checks.
+Docker runs on native Ubuntu
 or Ubuntu inside WSL 2 with systemd. VS Code and Dev Containers are optional;
 on Windows, the launchers invoke WSL without a separate Ubuntu terminal.
 The workspace and PostgreSQL images remain Debian-based. Application SDKs and
@@ -36,10 +40,10 @@ tools run in the workspace, not on the host.
 Normal startup never installs software, uses sudo, or grants Docker permissions.
 For explicitly authorized machine provisioning only:
 
-Windows PowerShell, elevated:
+PowerShell 7 on Windows, elevated:
 
 ```powershell
-.\scripts\install-prerequisites.ps1 --install --sources .\sources.conf
+pwsh -NoProfile -File .\scripts\install-prerequisites.ps1 --install --sources .\sources.conf
 ```
 
 Native Ubuntu:
@@ -161,7 +165,7 @@ is added. Azure resource login does not authenticate package feeds.
 
 ## Start the application
 
-Run commands in the Item Organizer directory from Windows PowerShell or
+Run commands in the Item Organizer directory from PowerShell 7 on Windows or
 native Ubuntu, not a Windows Docker Desktop context.
 
 ### Start with mock photo analysis
@@ -305,7 +309,7 @@ bash tests/Scripts/start-environment.Tests.sh
 For Windows script regressions, run:
 
 ```powershell
-.\tests\Scripts\wsl-dispatch.Tests.ps1
+pwsh -NoProfile -File .\tests\Scripts\wsl-dispatch.Tests.ps1
 ```
 
 Run Docker commands on Windows through the same selected Ubuntu distribution,

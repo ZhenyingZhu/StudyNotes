@@ -127,10 +127,12 @@ external_file() {
 protected_file() {
   local path mode
   path="$(external_file "$1")"
-  if [[ "$path" == /mnt/[a-z]/* ]] && command -v powershell.exe >/dev/null; then
+  if [[ "$path" == /mnt/[a-z]/* ]]; then
+    command -v pwsh.exe >/dev/null ||
+      { fail "Windows file access checks require PowerShell 7 (pwsh.exe) on the WSL PATH."; return 1; }
     local checker
     checker="$(wslpath -w "$(dirname "$(realpath -- "${BASH_SOURCE[0]}")")/check-file-access.ps1")"
-    powershell.exe -NoProfile -NonInteractive -File "$checker" -Path "$(wslpath -w "$path")" >/dev/null ||
+    pwsh.exe -NoProfile -NonInteractive -File "$checker" -Path "$(wslpath -w "$path")" >/dev/null ||
       { fail "Windows credential-file access is not protected; run the opt-in installer or correct its ACL."; return 1; }
     printf '%s\n' "$path"
     return 0

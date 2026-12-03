@@ -1,3 +1,5 @@
+#requires -Version 7.0
+
 Set-StrictMode -Version Latest
 
 function Read-ItemOrganizerSettings {
@@ -92,7 +94,7 @@ function Initialize-ItemOrganizerPlatform {
         if (-not $settings.ContainsKey($key)) { throw "Missing installer source key $key." }
     }
     if (-not (Test-ItemOrganizerAdministrator)) {
-        throw 'Run the opt-in prerequisite installer from elevated Windows PowerShell.'
+        throw 'Run the opt-in prerequisite installer from elevated PowerShell 7 (pwsh).'
     }
     $temporary = Join-Path ([IO.Path]::GetTempPath()) ('itemorganizer-prerequisites-' + [guid]::NewGuid())
     [void][IO.Directory]::CreateDirectory($temporary)

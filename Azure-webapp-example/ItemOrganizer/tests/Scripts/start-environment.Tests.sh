@@ -140,6 +140,30 @@ for value in 'https://registry.npmjs.org/' 'mirror.example/feed' 'user:password@
   assert_absent "$TEST_CALLS" 'pull '
 done
 source "$project/scripts/start-environment.sh"
+(
+  external_file() { printf '%s\n' '/mnt/c/external/native config'; }
+  wslpath() { printf '%s\n' "$2"; }
+  pwsh.exe() { printf '%s\n' "$*" > "$temporary/acl-call"; }
+  [[ "$(protected_file ignored)" == '/mnt/c/external/native config' ]]
+  assert_contains "$temporary/acl-call" '-NoProfile -NonInteractive -File'
+  assert_contains "$temporary/acl-call" 'check-file-access.ps1 -Path /mnt/c/external/native config'
+  pwsh.exe() { return 1; }
+  if protected_file ignored > "$temporary/acl-output" 2>&1; then
+    echo 'Windows ACL check failure was ignored.' >&2
+    exit 1
+  fi
+  assert_contains "$temporary/acl-output" 'Windows credential-file access is not protected'
+  command() {
+    if [[ "$*" == '-v pwsh.exe' ]]; then return 1; fi
+    builtin command "$@"
+  }
+  if protected_file ignored > "$temporary/acl-output" 2>&1; then
+    echo 'Missing PowerShell 7 was ignored.' >&2
+    exit 1
+  fi
+  assert_contains "$temporary/acl-output" 'require PowerShell 7 (pwsh.exe) on the WSL PATH'
+)
+pass 'Windows ACL checks use PowerShell 7 and reject missing or failing hosts'
 load_sources "$source_file"
 assert_address() {
   local expected="$1" actual

@@ -1,3 +1,5 @@
+#requires -Version 7.0
+
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $project = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
@@ -100,6 +102,13 @@ try {
         Assert-Equal $errors.Count 0
     }
     Pass 'All PowerShell entry points parse'
+    foreach ($file in Get-ChildItem (Join-Path $project 'scripts') -Filter '*.ps1') {
+        $output = @(& powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $file.FullName 2>&1)
+        if ($LASTEXITCODE -eq 0 -or ($output -join "`n") -notmatch '7\.0') {
+            throw "Windows PowerShell 5.1 did not reject $($file.Name) for its version requirement."
+        }
+    }
+    Pass 'Windows PowerShell 5.1 rejects scripts before provisioning or dispatch'
     foreach ($name in @('start-environment', 'install-prerequisites', 'smoke-test', 'reset-and-seed')) {
         Assert-Equal (Invoke-Test $name @('--help')) 0
         $call = $script:calls[$script:calls.Count - 1]

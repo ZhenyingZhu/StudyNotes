@@ -36,7 +36,9 @@ Ubuntu/WSL container prototype. Neither the proposed minimal WSL runtime nor
 the native Windows alternative is implemented. Private-feed restore and
 end-to-end acceptance remain blocked. See [PLAN.md](PLAN.md).
 
-Use Windows PowerShell or native Ubuntu with Git. The opt-in prerequisite
+Use PowerShell 7 or later (`pwsh`) on Windows, or native Ubuntu, with Git.
+Install PowerShell 7 separately before running the Windows scripts; Windows
+PowerShell 5.1 (`powershell.exe`) is not supported. The opt-in prerequisite
 installer provisions WSL 2 Ubuntu when needed on Windows, standalone Docker
 Engine, Compose v2, Buildx and the workspace tools. VS Code with Dev Containers
 is optional.
@@ -68,11 +70,11 @@ to a public or internal feed. No fully offline bootstrap is supported.
 Run from the Item Organizer directory. Provision prerequisites only with
 administrator approval; normal startup does not install host tooling.
 
-Windows PowerShell (elevate only for installation):
+PowerShell 7 on Windows (elevate only for installation):
 
 ```powershell
-.\scripts\install-prerequisites.ps1 --install --sources .\sources.conf
-.\scripts\start-environment.ps1 --sources .\sources.conf --mode mock --authenticate
+pwsh -NoProfile -File .\scripts\install-prerequisites.ps1 --install --sources .\sources.conf
+pwsh -NoProfile -File .\scripts\start-environment.ps1 --sources .\sources.conf --mode mock --authenticate
 ```
 
 If a new Ubuntu distribution needs first-run account initialization, follow
@@ -145,7 +147,7 @@ Complete the quick-start setup and package restore first. Stop the mock
 services with `docker compose stop` before starting live mode.
 
 You need access to an Azure OpenAI resource and a ready vision-capable model
-deployment. Supply your resource details from Windows PowerShell:
+deployment. Supply your resource details from PowerShell 7 on Windows:
 
 ```powershell
 .\scripts\start-environment.ps1 --sources .\sources.conf --mode live --no-build `
