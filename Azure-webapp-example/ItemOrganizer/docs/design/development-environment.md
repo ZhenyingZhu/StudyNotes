@@ -305,7 +305,7 @@ For example, the external `NuGet.Config` could contain this public-only source:
 <configuration>
   <packageSources>
     <clear />
-    <add key="approved" value="https://api.nuget.org/v3/index.json" />
+    <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
   </packageSources>
 </configuration>
 ```
