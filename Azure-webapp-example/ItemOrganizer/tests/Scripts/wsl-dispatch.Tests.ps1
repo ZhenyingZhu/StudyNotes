@@ -54,7 +54,20 @@ function wsl.exe {
     Write-Output 'Simulated application output'
 }
 function Test-ItemOrganizerAdministrator { return $script:scenario -ne 'not-admin' }
-function Get-WindowsOptionalFeature { return [pscustomobject]@{ State = 'Enabled' } }
+function Import-Module {
+    param([string]$Name, [switch]$UseWindowsPowerShell, [switch]$Force, [string]$ErrorAction)
+    $script:calls.Add([string[]]@('import', $Name, $UseWindowsPowerShell.IsPresent, $Force.IsPresent, $ErrorAction))
+    if ($script:scenario -eq 'import-failure') { throw 'DISM compatibility import failed.' }
+}
+function Get-WindowsOptionalFeature {
+    $imports = @($script:calls | Where-Object { $_[0] -eq 'import' })
+    if ($imports.Count -ne 1) { throw 'DISM compatibility import must precede feature queries.' }
+    Assert-Equal $imports[0][1] 'Dism'
+    Assert-Equal $imports[0][2] 'True'
+    Assert-Equal $imports[0][3] 'True'
+    Assert-Equal $imports[0][4] 'Stop'
+    return [pscustomobject]@{ State = 'Enabled' }
+}
 function Enable-WindowsOptionalFeature { throw 'Unexpected host feature change in test.' }
 function Save-ItemOrganizerDownload {
     param([string]$Uri, [string]$Path, [string]$Sha256)
@@ -115,7 +128,7 @@ try {
         Assert-Equal $call[1] 'Ubuntu'
         Assert-Equal $call[3] 'bash'
         Assert-Equal $call[4].EndsWith("/$name.sh") $true
-        Assert-Equal (@($script:calls | Where-Object { $_[0] -in @('download', '--install', 'protect') }).Count) 0
+        Assert-Equal (@($script:calls | Where-Object { $_[0] -in @('download', '--install', 'protect', 'import') }).Count) 0
         Pass "$name dispatches without provisioning"
     }
     Assert-Equal (Invoke-Test start-environment @('--sources', $manifest, '--deployment-name', 'literal;not-a-command')) 0
@@ -143,6 +156,11 @@ try {
     Assert-Equal (Invoke-Test start-environment @('--help') 'command-failure') 23
     Pass 'Native command output and failure status are preserved'
     Assert-Failure install-prerequisites @('--install', '--sources', $manifest) 'not-admin' 'elevated'
+    Assert-Equal $script:calls.Count 0
+    Assert-Failure install-prerequisites @('--install', '--sources', $manifest) 'import-failure' 'DISM compatibility import failed'
+    Assert-Equal $script:calls.Count 1
+    Assert-Equal $script:calls[0][0] 'import'
+    Pass 'DISM compatibility import is administrator-only and failures stop provisioning'
     Assert-Equal (Invoke-Test install-prerequisites @('--install', '--sources', $manifest) 'empty') 0
     $call = $script:calls[$script:calls.Count - 1]
     Assert-Equal $call[2] '--user'
@@ -154,7 +172,7 @@ try {
     Pass 'Only approved installer provisions pinned Ubuntu and uses administrator execution'
     Assert-Equal (Invoke-Test install-prerequisites @('--install', '--sources', $manifest)) 0
     Assert-Equal (@($script:calls | Where-Object { $_[0] -eq 'download' }).Count) 0
-    Pass 'Existing eligible Ubuntu is reused without downloads or replacement'
+    Pass 'Installer imports DISM through Windows PowerShell before querying features and reuses existing Ubuntu'
     Write-Host "$script:passed Windows cases passed; WSL and host provisioning were mocked."
 } finally {
     Remove-Item -LiteralPath $manifest, $native -Force

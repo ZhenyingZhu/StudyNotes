@@ -96,6 +96,7 @@ function Initialize-ItemOrganizerPlatform {
     if (-not (Test-ItemOrganizerAdministrator)) {
         throw 'Run the opt-in prerequisite installer from elevated PowerShell 7 (pwsh).'
     }
+    Import-Module Dism -UseWindowsPowerShell -Force -ErrorAction Stop
     $temporary = Join-Path ([IO.Path]::GetTempPath()) ('itemorganizer-prerequisites-' + [guid]::NewGuid())
     [void][IO.Directory]::CreateDirectory($temporary)
     try {
