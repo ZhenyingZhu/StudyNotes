@@ -108,7 +108,7 @@ RUN --mount=type=secret,id=download_sources,required=true \
       "$npm_root/@microsoft/artifacts-npm-credprovider/package.json" "@microsoft/artifacts-credprovider-linux-$architecture"; \
     artifacts-npm-credprovider --help; \
     install -d -o node -g node /home/node/.nuget/packages /home/node/.local/share/pnpm/store /home/node/.dotnet/tools; \
-    chown -R node:node /home/node/.nuget; \
+    chown -R node:node /home/node/.nuget /home/node/.dotnet /home/node/.local; \
     rm -f /tmp/credprovider.tar.gz; \
     rm -rf /tmp/itemorganizer-artifact-curl; \
     '

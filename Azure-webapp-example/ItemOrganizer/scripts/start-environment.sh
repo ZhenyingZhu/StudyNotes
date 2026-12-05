@@ -231,12 +231,25 @@ restore_packages() (
     cd web
     [[ ! -f .npmrc ]] || { fail "web/.npmrc conflicts with the explicitly selected external npm configuration."; exit 1; }
     export NPM_CONFIG_USERCONFIG="$npm_config"
+    export npm_config_strict_ssl=true
     local -a authentication=()
     [[ "$interactive" == true ]] || authentication=(--validate-only)
-    run "Authenticating the configured npm feed" "Run startup with --authenticate to sign in, or refresh the protected npm credentials." \
-      artifacts-npm-credprovider --config-file "$npm_config" "${authentication[@]}"
+    local azure_feed
+    azure_feed="$(npm config list --json | python3 -c '
+import json, sys
+from urllib.parse import urlparse
+settings = json.load(sys.stdin)
+hosts = [urlparse(value).hostname or "" for key, value in settings.items()
+         if (key == "registry" or key.endswith(":registry")) and isinstance(value, str)]
+print("true" if any(host == "pkgs.dev.azure.com" or host.endswith(".pkgs.visualstudio.com")
+                    for host in hosts) else "false")
+')" || { fail "Could not inspect the effective npm registry configuration."; exit 1; }
+    if [[ "$azure_feed" == true ]]; then
+      run "Authenticating the configured Azure Artifacts npm feed" "Run startup with --authenticate to sign in, or refresh the protected npm credentials." \
+        artifacts-npm-credprovider --config-file "$npm_config" "${authentication[@]}"
+    fi
     run "Frontend package restore" "Check the configured npm source, credential file and container certificate trust." \
-      pnpm install --strict-ssl=true \
+      pnpm install \
         --frozen-lockfile --ignore-scripts --store-dir "$HOME/.local/share/pnpm/store"
     [[ "$browser" == false ]] || prepare_browser
   )
@@ -568,11 +581,21 @@ main() (
   if [[ "$detached" == true ]]; then stop_on_exit=false; fi
 )
 
+keep_workspace_alive() {
+  cd "$(dirname "$(dirname "$(realpath -- "${BASH_SOURCE[0]}")")")"
+  local container
+  container="$(docker compose ps --quiet workspace)"
+  [[ "$container" =~ ^[a-f0-9]{64}$ ]] ||
+    { fail "Cannot keep WSL running without a running workspace container."; return 1; }
+  exec docker wait "$container" >/dev/null
+}
+
 if [[ "${BASH_SOURCE[0]:-$0}" == "$0" ]]; then
   case "${1:-}" in
     --internal-restore) shift; restore_packages "$@" ;;
     --internal-launch) shift; launch_applications "$@" ;;
     --internal-stop) shift; stop_launcher "$@" ;;
+    --internal-keepalive) keep_workspace_alive ;;
     *) main "$@" ;;
   esac
 fi

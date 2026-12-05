@@ -54,7 +54,7 @@ function Get-ItemOrganizerUbuntu {
             if ($Requested) { throw 'The selected distribution is WSL 1; conversion must be explicitly administrator-managed.' }
             continue
         }
-        $release = @(& wsl.exe --distribution $distribution.Name --exec cat /etc/os-release)
+        $release = @(& wsl.exe --distribution $distribution.Name --user root --exec cat /etc/os-release)
         if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect the selected WSL distribution.' }
         if (($release -join "`n") -match '(?m)^ID=ubuntu\r?$') {
             $eligible += $distribution.Name
@@ -145,11 +145,6 @@ function Initialize-ItemOrganizerPlatform {
             & wsl.exe --install --from-file $image --name $distribution --version 2 --no-launch | Out-Host
             if ($LASTEXITCODE -ne 0) { throw 'Ubuntu installation failed; inspect WSL diagnostics. No existing distribution was removed.' }
         }
-        $user = @(& wsl.exe --distribution $distribution --exec id -un)
-        if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect Ubuntu account initialization.' }
-        if (($user -join '').Trim() -eq 'root') {
-            Write-Warning "Ubuntu account initialization remains pending. Tools can be provisioned as administrator; before normal startup, initialize an account with: wsl --distribution $distribution"
-        }
         foreach ($key in @('NUGET_CONFIG', 'NPM_CONFIG')) {
             if ([IO.Path]::IsPathFullyQualified($settings[$key]) -and -not $settings[$key].StartsWith('/')) {
                 if (-not (Test-Path -LiteralPath $settings[$key] -PathType Leaf)) { throw "Native $key file is missing." }
@@ -173,7 +168,7 @@ function ConvertTo-ItemOrganizerWslPath {
         return $Path
     }
     $windowsPath = (Resolve-Path -LiteralPath $Path -ErrorAction Stop).ProviderPath
-    $converted = @(& wsl.exe --distribution $Distribution --exec wslpath -a -u $windowsPath)
+    $converted = @(& wsl.exe --distribution $Distribution --user root --exec wslpath -a -u $windowsPath)
     if ($LASTEXITCODE -ne 0 -or $converted.Count -ne 1) {
         throw 'WSL path conversion failed. Check that the selected distribution can access the file.'
     }
@@ -184,18 +179,37 @@ function ConvertTo-ItemOrganizerWslPath {
     return $linuxPath
 }
 
+function Start-ItemOrganizerWslKeepAlive {
+    param([string]$Distribution, [string]$ScriptPath)
+    $start = [Diagnostics.ProcessStartInfo]::new('wsl.exe')
+    $start.UseShellExecute = $true
+    $start.WindowStyle = [Diagnostics.ProcessWindowStyle]::Hidden
+    foreach ($argument in @('--distribution', $Distribution, '--user', 'root', '--exec',
+        'bash', $ScriptPath, '--internal-keepalive')) {
+        $start.ArgumentList.Add($argument)
+    }
+    $process = [Diagnostics.Process]::Start($start)
+    Start-Sleep -Seconds 1
+    if ($process.HasExited) {
+        throw "WSL workspace keepalive exited with code $($process.ExitCode); detached servers may stop."
+    }
+}
+
 function Invoke-ItemOrganizerWsl {
     param(
-        [ValidateSet('start-environment', 'install-prerequisites', 'reset-and-seed', 'smoke-test')]
+        [ValidateSet('start-environment', 'stop-environment', 'install-prerequisites', 'reset-and-seed', 'smoke-test')]
         [string]$ScriptName,
         [string[]]$ScriptArguments = @()
     )
 
     $distribution = ''
     $distributionSpecified = $false
+    $stopWsl = $false
     $forwarded = [System.Collections.Generic.List[string]]::new()
     for ($index = 0; $index -lt $ScriptArguments.Count; $index++) {
-        if ($ScriptArguments[$index] -eq '--distribution') {
+        if ($ScriptArguments[$index] -eq '--stop-wsl' -and $ScriptName -eq 'stop-environment') {
+            $stopWsl = $true
+        } elseif ($ScriptArguments[$index] -eq '--distribution') {
             if ($distributionSpecified -or $index + 1 -ge $ScriptArguments.Count -or
                 [string]::IsNullOrWhiteSpace($ScriptArguments[$index + 1]) -or
                 $ScriptArguments[$index + 1].StartsWith('--')) {
@@ -237,10 +251,17 @@ function Invoke-ItemOrganizerWsl {
         $command.Add('--host')
     }
     $command.AddRange($forwarded)
-    if ($ScriptName -eq 'install-prerequisites' -and '--install' -in $forwarded) {
-        & wsl.exe --distribution $distribution --user root --exec @command | Out-Host
-    } else {
-        & wsl.exe --distribution $distribution --exec @command | Out-Host
+    & wsl.exe --distribution $distribution --user root --exec @command | Out-Host
+    $status = $LASTEXITCODE
+    if ($status -eq 0 -and $stopWsl -and '--help' -notin $forwarded) {
+        & wsl.exe --terminate $distribution | Out-Host
+        return $LASTEXITCODE
     }
-    return $LASTEXITCODE
+    if ($status -eq 0 -and $ScriptName -eq 'start-environment' -and '--detach' -in $forwarded -and
+        '--validate-only' -notin $forwarded -and '--skip-application-start' -notin $forwarded -and
+        '--prepare-workspace' -notin $forwarded -and '--help' -notin $forwarded) {
+        # systemd services alone do not keep a WSL distribution running.
+        Start-ItemOrganizerWslKeepAlive -Distribution $distribution -ScriptPath $scriptPath
+    }
+    return $status
 }

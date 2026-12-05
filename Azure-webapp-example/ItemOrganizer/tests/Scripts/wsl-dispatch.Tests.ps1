@@ -21,9 +21,17 @@ $script:passed = 0
 
 function wsl.exe {
     $script:calls.Add([string[]]$args)
+    if ($args[0] -eq '--distribution' -and
+        ($args[2] -ne '--user' -or $args[3] -ne 'root')) {
+        throw 'Distribution commands must not depend on a personal default WSL account.'
+    }
     $global:LASTEXITCODE = 0
     if ($args[0] -eq '--version') { return 'WSL version: 3.0.5.0' }
     if ($args[0] -eq '--install') { $script:installed = $true; return }
+    if ($args[0] -eq '--terminate') {
+        if ($script:scenario -eq 'terminate-failure') { $global:LASTEXITCODE = 29 }
+        return
+    }
     if ($args[0] -eq '--list') {
         if ($script:scenario -eq 'list-failure') { $global:LASTEXITCODE = 19; return 'Listing failed' }
         if ($script:scenario -eq 'empty' -and -not $script:installed) {
@@ -55,6 +63,10 @@ function wsl.exe {
     Write-Output 'Simulated application output'
 }
 function Test-ItemOrganizerAdministrator { return $script:scenario -ne 'not-admin' }
+function Start-ItemOrganizerWslKeepAlive {
+    param([string]$Distribution, [string]$ScriptPath)
+    $script:calls.Add([string[]]@('keepalive', $Distribution, $ScriptPath))
+}
 function Import-Module {
     param([string]$Name, [switch]$UseWindowsPowerShell, [switch]$Force, [string]$ErrorAction)
     $script:calls.Add([string[]]@('import', $Name, $UseWindowsPowerShell.IsPresent, $Force.IsPresent, $ErrorAction))
@@ -123,23 +135,45 @@ try {
         }
     }
     Pass 'Windows PowerShell 5.1 rejects scripts before provisioning or dispatch'
-    foreach ($name in @('start-environment', 'install-prerequisites', 'smoke-test', 'reset-and-seed')) {
+    foreach ($name in @('start-environment', 'stop-environment', 'install-prerequisites', 'smoke-test', 'reset-and-seed')) {
         Assert-Equal (Invoke-Test $name @('--help')) 0
         $call = $script:calls[$script:calls.Count - 1]
         Assert-Equal $call[1] 'Ubuntu'
-        Assert-Equal $call[3] 'bash'
-        Assert-Equal $call[4].EndsWith("/$name.sh") $true
+        Assert-Equal $call[2] '--user'
+        Assert-Equal $call[3] 'root'
+        Assert-Equal $call[5] 'bash'
+        Assert-Equal $call[6].EndsWith("/$name.sh") $true
         Assert-Equal (@($script:calls | Where-Object { $_[0] -in @('download', '--install', 'protect', 'import') }).Count) 0
         Pass "$name dispatches without provisioning"
     }
     Assert-Equal (Invoke-Test start-environment @('--sources', $manifest, '--deployment-name', 'literal;not-a-command')) 0
     $call = $script:calls[$script:calls.Count - 1]
-    Assert-Equal $call[6].EndsWith('/sources with spaces.conf') $true
-    Assert-Equal $call[8] 'literal;not-a-command'
+    Assert-Equal $call[8].EndsWith('/sources with spaces.conf') $true
+    Assert-Equal $call[10] 'literal;not-a-command'
     Pass 'Windows paths, spaces and literal arguments survive dispatch'
     Assert-Equal (Invoke-Test start-environment @('--sources', '/home/user/sources.conf', '--detach')) 0
-    Assert-Equal $script:calls[$script:calls.Count - 1][6] '/home/user/sources.conf'
-    Pass 'Linux-native paths are preserved'
+    Assert-Equal $script:calls[$script:calls.Count - 2][8] '/home/user/sources.conf'
+    $keepAlive = $script:calls[$script:calls.Count - 1]
+    Assert-Equal $keepAlive[0] 'keepalive'
+    Assert-Equal $keepAlive[1] 'Ubuntu'
+    Assert-Equal $keepAlive[2].EndsWith('/start-environment.sh') $true
+    Pass 'Linux-native paths are preserved and detached startup keeps WSL alive as root'
+    Assert-Equal (Invoke-Test start-environment @('--sources', $manifest, '--detach', '--validate-only')) 0
+    Assert-Equal (@($script:calls | Where-Object { $_[0] -eq 'keepalive' }).Count) 0
+    Pass 'Validation does not leave a WSL keepalive process'
+    Assert-Equal (Invoke-Test stop-environment) 0
+    Assert-Equal (@($script:calls | Where-Object { $_[0] -eq '--terminate' }).Count) 0
+    Assert-Equal (Invoke-Test stop-environment @('--stop-wsl', '--distribution', 'Ubuntu-24.04') 'multiple') 0
+    $call = $script:calls[$script:calls.Count - 1]
+    Assert-Equal $call[0] '--terminate'
+    Assert-Equal $call[1] 'Ubuntu-24.04'
+    Assert-Equal (Invoke-Test stop-environment @('--stop-wsl', '--help')) 0
+    Assert-Equal (@($script:calls | Where-Object { $_[0] -eq '--terminate' }).Count) 0
+    Pass 'Shutdown terminates only the selected distribution with explicit opt-in, never for help'
+    Assert-Equal (Invoke-Test stop-environment @('--stop-wsl') 'command-failure') 23
+    Assert-Equal (@($script:calls | Where-Object { $_[0] -eq '--terminate' }).Count) 0
+    Assert-Equal (Invoke-Test stop-environment @('--stop-wsl') 'terminate-failure') 29
+    Pass 'Shutdown preserves container-stop and WSL-termination failure statuses'
     Assert-Equal (Invoke-Test start-environment @('--distribution', 'Ubuntu-24.04', '--help') 'multiple') 0
     Assert-Equal $script:calls[$script:calls.Count - 1][1] 'Ubuntu-24.04'
     Pass 'Explicit selection resolves multiple eligible distributions'

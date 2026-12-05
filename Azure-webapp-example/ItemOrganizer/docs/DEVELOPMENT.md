@@ -59,13 +59,14 @@ prepares the workspace with npm, .NET SDK and both Azure Artifacts credential
 providers. Windows additionally provisions missing WSL/Ubuntu and protects the
 referenced Windows NuGet/npm files with user/SYSTEM/Administrators ACLs.
 It does not install Docker Desktop, Git, editors or host application SDKs,
-or add users to the docker group. A new Ubuntu distribution still needs its
-normal-user account initialized; Windows restarts are always manual.
+or add users to the docker group. Windows entry points use root inside Ubuntu
+and do not require a personal Linux account; Windows restarts are always manual.
 Future Docker upgrades also need approved
 source configuration; this installer does not persist its temporary apt lists.
 
 Docker daemon access is root-equivalent on the Linux host, not limited to this
-project's bind mount. Request administrator-approved access. Do not make the
+project's bind mount. Native Ubuntu users need administrator-approved access;
+Windows entry points explicitly use root inside WSL. Do not make the
 socket world-writable or expose an unauthenticated daemon TCP endpoint.
 Published development ports retain their existing all-interface bindings;
 firewall/network policy determines access. No project image is published.
@@ -153,6 +154,11 @@ and pnpm use the selected temporary user config; conflicting `web/.npmrc`
 files are rejected instead of overriding the selected feed. The external
 originals are not overwritten. Credential-provider caches are private to the
 workspace user, and unprotected MSAL disk caching is disabled.
+The npm Azure Artifacts provider runs only when npm's effective default or
+scoped registry configuration includes an Azure Artifacts feed. Other registries
+use their native npm credentials directly; public npm does not require Azure
+sign-in. pnpm receives strict TLS verification through its npm configuration
+environment, not an unsupported install-command flag.
 Transferred credential inputs are deleted before server launch. Installation
 lifecycle scripts are disabled during pnpm restore to avoid dependency-owned
 downloads outside configured feeds.
@@ -164,6 +170,13 @@ image and is lost when the container is removed/recreated. No Azure-auth volume
 is added. Azure resource login does not authenticate package feeds.
 
 ## Start the application
+
+Windows PowerShell entry points explicitly run their Linux host scripts as root
+inside the selected Ubuntu WSL distribution. They do not change its default user,
+Docker group membership, or socket permissions. This grants the host launcher
+full Ubuntu privileges; application processes still run as the workspace
+container's development user. No separate WSL terminal or user Docker setup is
+required for these Windows entry points.
 
 Run commands in the Item Organizer directory from PowerShell 7 on Windows or
 native Ubuntu, not a Windows Docker Desktop context.
@@ -188,8 +201,28 @@ live provider. It does not make paid AI calls.
 
 Open **http://localhost:5173**. Both modes run in the foreground by default.
 Ctrl+C stops the managed API/frontend, not PostgreSQL/Azurite. `--detach` exits
-after readiness while leaving the servers running. Stop all containers with
-`docker compose stop`; data is preserved.
+after readiness while leaving the servers running. To stop project containers
+while preserving data, use the shutdown entry point:
+
+```powershell
+.\scripts\stop-environment.ps1
+```
+
+Add `--stop-wsl` to stop the selected WSL distribution after the containers stop.
+This interrupts all other processes in that distribution; other distributions
+are untouched. `--distribution NAME` selects the same distribution used for
+startup. WSL termination is never attempted if stopping the containers fails.
+Without `--stop-wsl`, the script does not explicitly terminate WSL or Docker.
+No source manifest, package restore, image build or account setup is needed.
+
+On native Ubuntu, use `bash scripts/stop-environment.sh`. Both shutdown entry
+points resolve the project directory themselves and accept `--help`.
+
+On Windows, detached startup also creates a hidden WSL client waiting for the
+workspace container to stop. This prevents WSL idle shutdown from killing the
+application after the launcher exits. It exits when the workspace container
+stops; it does not restart containers or prevent explicit WSL shutdown.
+Keepalive launch failures are reported by the PowerShell launcher.
 
 | Option | Effect |
 |---|---|

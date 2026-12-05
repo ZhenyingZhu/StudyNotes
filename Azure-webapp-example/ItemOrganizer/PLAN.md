@@ -102,6 +102,10 @@ WSL terminal to make the documented startup work.
 - The prerequisite installer and launcher must agree on the WSL execution
   account and Docker access policy. Do not assume the distribution's default
   user is root or already has Docker access.
+- Windows entry points explicitly use the built-in WSL root account for host
+  inspection, path conversion and script execution. They must not depend on a
+  personal Linux account or require one to be created. Application processes
+  run as the image-defined workspace development user, not a host personal user.
 - Resolve required account/access setup through the explicit prerequisite
   workflow. Keep ordinary startup free of silent privilege escalation,
   automatic group membership changes, and Docker socket permission changes.

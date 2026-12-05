@@ -55,6 +55,11 @@ case "$*" in
   'pull '*) [[ "${TEST_SCENARIO:-}" != pull ]] || { echo 'Simulated pull diagnostic.' >&2; exit 17; } ;;
   'build '*) [[ "${TEST_SCENARIO:-}" != build ]] || exit 17 ;;
   'compose config --quiet') [[ "${TEST_SCENARIO:-}" != config ]] || exit 17 ;;
+  'compose stop') [[ "${TEST_SCENARIO:-}" != stop-failure ]] || exit 17 ;;
+  'compose ps --quiet workspace')
+    if [[ "${TEST_SCENARIO:-}" != missing-workspace ]]; then printf '%064d\n' 1; fi
+    exit 0 ;;
+  'wait '*) [[ "${TEST_SCENARIO:-}" != keepalive-failure ]] || exit 17 ;;
   'compose up '*) [[ "${TEST_SCENARIO:-}" != up ]] || exit 17 ;;
   'compose exec -T workspace mktemp '*) echo '/tmp/itemorganizer-config.test'; exit 0 ;;
   *' az account show '*)
@@ -322,6 +327,42 @@ assert_absent "$TEST_CALLS" '-- migrate'
 assert_absent "$TEST_CALLS" '--internal-launch'
 pass 'Validation is non-interactive and does not restore, migrate or launch'
 
+for scenario in success stop-failure; do
+  : > "$TEST_CALLS"
+  export TEST_SCENARIO="$scenario"
+  status=0
+  (cd "$temporary"; bash "$project/scripts/stop-environment.sh") > "$temporary/output" 2>&1 || status=$?
+  if [[ "$scenario" == success ]]; then [[ "$status" == 0 ]]; else [[ "$status" == 17 ]]; fi
+  [[ "$(cat "$TEST_CALLS")" == 'compose stop' ]]
+  pass "Shutdown stops only project containers without removing data: $scenario"
+done
+for option in --help --unknown; do
+  : > "$TEST_CALLS"
+  status=0
+  bash "$project/scripts/stop-environment.sh" "$option" > "$temporary/output" 2>&1 || status=$?
+  if [[ "$option" == --help ]]; then [[ "$status" == 0 ]]; else [[ "$status" != 0 ]]; fi
+  [[ ! -s "$TEST_CALLS" ]]
+  pass "Shutdown does not touch Docker for $option"
+done
+
+for scenario in success missing-workspace keepalive-failure; do
+  : > "$TEST_CALLS"
+  export TEST_SCENARIO="$scenario"
+  status=0
+  bash "$project/scripts/start-environment.sh" --internal-keepalive > "$temporary/output" 2>&1 || status=$?
+  if [[ "$scenario" == success ]]; then
+    [[ "$status" == 0 ]]
+    assert_contains "$TEST_CALLS" 'wait '
+  elif [[ "$scenario" == missing-workspace ]]; then
+    [[ "$status" != 0 ]]
+    assert_absent "$TEST_CALLS" 'wait '
+    assert_contains "$temporary/output" 'without a running workspace'
+  else
+    [[ "$status" == 17 ]]
+  fi
+  pass "WSL keepalive follows workspace lifetime: $scenario"
+done
+
 cat > "$temporary/bin/dotnet" <<'MOCK'
 #!/usr/bin/env bash
 printf 'dotnet %s\n' "$*" >> "$TEST_CALLS"
@@ -334,6 +375,8 @@ MOCK
 cat > "$temporary/bin/pnpm" <<'MOCK'
 #!/usr/bin/env bash
 printf 'pnpm %s\n' "$*" >> "$TEST_CALLS"
+[[ "$npm_config_strict_ssl" == true ]] || exit 1
+[[ "$*" != *--strict-ssl* ]] || exit 1
 cp "$NPM_CONFIG_USERCONFIG" "$TEST_SNAPSHOT/npmrc"
 [[ "${TEST_SCENARIO:-}" != frontend-failure ]]
 MOCK
@@ -342,14 +385,24 @@ cat > "$temporary/bin/artifacts-npm-credprovider" <<'MOCK'
 printf 'npm-provider %s\n' "$*" >> "$TEST_CALLS"
 [[ "${TEST_SCENARIO:-}" != npm-auth-failure ]]
 MOCK
-chmod +x "$temporary/bin/dotnet" "$temporary/bin/pnpm" "$temporary/bin/artifacts-npm-credprovider"
+cat > "$temporary/bin/npm" <<'MOCK'
+#!/usr/bin/env bash
+if [[ "${TEST_SCENARIO:-}" == public-npm ]]; then
+  printf '{"registry":"https://registry.npmjs.org/"}\n'
+elif [[ "${TEST_SCENARIO:-}" == npm-config-failure ]]; then
+  exit 19
+else
+  printf '{"registry":"https://registry.npmjs.org/","@private:registry":"https://pkgs.dev.azure.com/example/_packaging/feed/npm/registry/"}\n'
+fi
+MOCK
+chmod +x "$temporary/bin/dotnet" "$temporary/bin/pnpm" "$temporary/bin/artifacts-npm-credprovider" "$temporary/bin/npm"
 mkdir -p "$temporary/home" "$temporary/snapshot"
 export TEST_SNAPSHOT="$temporary/snapshot"
 printf '<configuration><packageSources><clear/><add key="private" value="https://feed.example/nuget/v3/index.json"/></packageSources><packageSourceCredentials><private><add key="Username" value="test"/><add key="ClearTextPassword" value="synthetic&lt;&amp;token"/></private></packageSourceCredentials></configuration>\n' > "$temporary/external/NuGet.Config"
 printf 'registry=https://feed.example/npm/registry/\n//feed.example/npm/registry/:_authToken=synthetic-test-token\n' > "$temporary/external/.npmrc"
 before="$(sha256sum "$temporary/external/NuGet.Config" "$temporary/external/.npmrc")"
 export DOTNET_EF_VERSION=10.0.1
-for scenario in success backend-failure frontend-failure npm-auth-failure; do
+for scenario in success backend-failure frontend-failure npm-auth-failure public-npm npm-config-failure; do
   : > "$TEST_CALLS"
   export TEST_SCENARIO="$scenario"
   status=0
@@ -357,12 +410,21 @@ for scenario in success backend-failure frontend-failure npm-auth-failure; do
     bash -c 'source "$1"; cd "$2"; restore_packages "$3" "$4" "$5" false' \
     bash "$project/scripts/start-environment.sh" "$temporary/project" "$source_file" \
     "$temporary/external/NuGet.Config" "$temporary/external/.npmrc" > "$temporary/output" 2>&1 || status=$?
-  if [[ "$scenario" == success ]]; then [[ "$status" == 0 ]]; else [[ "$status" != 0 ]]; fi
+  if [[ "$scenario" == success || "$scenario" == public-npm ]]; then [[ "$status" == 0 ]]; else [[ "$status" != 0 ]]; fi
   [[ ! -f "$temporary/home/.npmrc" && ! -f "$temporary/home/.nuget/NuGet/NuGet.Config" ]]
   [[ "$(sha256sum "$temporary/external/NuGet.Config" "$temporary/external/.npmrc")" == "$before" ]]
   assert_absent "$TEST_CALLS" 'synthetic'
   assert_absent "$TEST_CALLS" 'ignored.example'
   if [[ "$scenario" == backend-failure || "$scenario" == npm-auth-failure ]]; then assert_absent "$TEST_CALLS" 'pnpm install'; fi
+  if [[ "$scenario" == public-npm ]]; then
+    assert_absent "$TEST_CALLS" 'npm-provider'
+    assert_contains "$TEST_CALLS" 'pnpm install'
+  fi
+  if [[ "$scenario" == npm-config-failure ]]; then
+    assert_absent "$TEST_CALLS" 'npm-provider'
+    assert_absent "$TEST_CALLS" 'pnpm install'
+    assert_contains "$temporary/output" 'Could not inspect'
+  fi
   if [[ "$scenario" == success ]]; then
     assert_contains "$TEST_CALLS" 'tool install'
     assert_contains "$TEST_CALLS" 'npm-provider --config-file'

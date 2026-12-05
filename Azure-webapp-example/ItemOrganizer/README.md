@@ -77,9 +77,9 @@ pwsh -NoProfile -File .\scripts\install-prerequisites.ps1 --install --sources .\
 pwsh -NoProfile -File .\scripts\start-environment.ps1 --sources .\sources.conf --mode mock --authenticate
 ```
 
-If a new Ubuntu distribution needs first-run account initialization, follow
-the installer's instructions. It never restarts Windows or grants Docker
-access silently.
+Windows entry points run host commands as root inside WSL; no personal Linux
+account or Docker-group setup is required. Application processes run as the
+workspace container's development user. The installer never restarts Windows.
 
 Native Ubuntu:
 
@@ -116,15 +116,31 @@ database/storage containers remain running. Use `--detach` to leave servers
 running after the startup command exits. Stop all local services without
 deleting stored data:
 
-```bash
-docker compose stop
-```
-
-On Windows, run Docker commands through the same selected Ubuntu distribution:
+On Windows:
 
 ```powershell
-wsl --distribution Ubuntu-24.04 --cd "$($PWD.Path)" --exec docker compose stop
+.\scripts\stop-environment.ps1
 ```
+
+To also stop the selected Ubuntu WSL distribution:
+
+```powershell
+.\scripts\stop-environment.ps1 --stop-wsl
+```
+
+`--stop-wsl` interrupts **all processes in that distribution**, not other WSL
+distributions. Use `--distribution NAME` when selecting a non-default eligible
+Ubuntu distribution for either startup or shutdown.
+
+On native Ubuntu:
+
+```bash
+bash scripts/stop-environment.sh
+```
+
+Use this README for everyday install/start/stop commands.
+The [development guide](docs/DEVELOPMENT.md#start-the-application) explains
+configuration, authentication, script options, logs and troubleshooting.
 
 To start again with the existing workspace image:
 
