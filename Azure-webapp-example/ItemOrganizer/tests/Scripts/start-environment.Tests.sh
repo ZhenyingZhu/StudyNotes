@@ -278,6 +278,51 @@ assert_absent "$TEST_CALLS" '--internal-restore'
 live=(--sources "$source_file" --no-build --mode live --endpoint https://resource.example.invalid/
   --resource-name resource --resource-group group --deployment-name deployment)
 run_failure missing-live 'Live mode requires' --sources "$source_file" --mode live
+ai_config="$temporary/external/ai settings.conf"
+printf 'ENDPOINT=https://configured.example.invalid/\r\nDEPLOYMENT_NAME=configured-deployment\r\nRESOURCE_NAME=configured-resource\r\nRESOURCE_GROUP=configured-group\r\nTENANT_ID=configured-tenant\r\n' > "$ai_config"
+configured_live=(--sources "$source_file" --no-build --mode live --ai-config "$ai_config")
+run_failure ai-config-mock 'requires --mode live' --sources "$source_file" --ai-config "$ai_config"
+[[ ! -s "$TEST_CALLS" ]]
+run_failure ai-config-missing 'unreadable' --sources "$source_file" --mode live --ai-config "$temporary/missing.conf"
+[[ ! -s "$TEST_CALLS" ]]
+for entry in \
+  'unknown|OTHER=value|Unknown AI configuration key' \
+  'duplicate|RESOURCE_NAME=duplicate|Empty or duplicate' \
+  'empty|OPTIONAL=|Empty or duplicate'; do
+  IFS='|' read -r scenario extra expected <<< "$entry"
+  cat "$ai_config" > "$temporary/external/invalid-ai.conf"
+  printf '%s\n' "$extra" >> "$temporary/external/invalid-ai.conf"
+  run_failure "ai-$scenario" "$expected" --sources "$source_file" --mode live --ai-config "$temporary/external/invalid-ai.conf"
+  [[ ! -s "$TEST_CALLS" ]]
+done
+for endpoint in 'http://insecure.example/' 'https://resource.example/?key=value' 'https://resource.example/#fragment' '$(touch marker)'; do
+  printf 'ENDPOINT=%s\nDEPLOYMENT_NAME=deployment\nRESOURCE_NAME=resource\nRESOURCE_GROUP=group\n' "$endpoint" > "$temporary/external/invalid-ai.conf"
+  run_failure ai-invalid-endpoint 'AI ENDPOINT requires' --sources "$source_file" --mode live --ai-config "$temporary/external/invalid-ai.conf"
+  [[ ! -s "$TEST_CALLS" && ! -f marker ]]
+done
+printf 'ENDPOINT=https://resource.example/\n' > "$temporary/external/invalid-ai.conf"
+run_failure ai-incomplete 'Live mode requires' --sources "$source_file" --mode live --ai-config "$temporary/external/invalid-ai.conf"
+[[ ! -s "$TEST_CALLS" ]]
+export TEST_SCENARIO=login
+invoke "${configured_live[@]}" --detach > "$temporary/output" 2>&1
+assert_contains "$TEST_CALLS" '--tenant configured-tenant'
+assert_contains "$TEST_CALLS" '--name configured-resource --resource-group configured-group --deployment-name configured-deployment'
+assert_contains "$TEST_CALLS" 'https://configured.example.invalid/ configured-deployment'
+pass 'CRLF AI configuration with spaces in its path supplies all live settings'
+export TEST_SCENARIO=login
+invoke "${configured_live[@]}" --endpoint https://override.example.invalid/ --deployment-name override-deployment \
+  --resource-name override-resource --resource-group override-group --tenant-id override-tenant --detach > "$temporary/output" 2>&1
+assert_contains "$TEST_CALLS" '--tenant override-tenant'
+assert_contains "$TEST_CALLS" '--name override-resource --resource-group override-group --deployment-name override-deployment'
+assert_contains "$TEST_CALLS" 'https://override.example.invalid/ override-deployment'
+assert_absent "$TEST_CALLS" 'configured-'
+pass 'Explicit CLI values override AI configuration independent of option order'
+printf 'ENDPOINT=https://resource.example/\nDEPLOYMENT_NAME=deployment\nRESOURCE_NAME=resource\nRESOURCE_GROUP=group\n' > "$temporary/external/invalid-ai.conf"
+export TEST_SCENARIO=success
+invoke --sources "$source_file" --no-build --mode live --ai-config "$temporary/external/invalid-ai.conf" --validate-only > "$temporary/output" 2>&1
+assert_absent "$TEST_CALLS" ' az login '
+assert_absent "$TEST_CALLS" '--internal-launch'
+pass 'AI configuration requires no tenant and supports validation without app launch'
 run_failure no-session 'validation does not sign in' "${live[@]}" --validate-only
 assert_absent "$TEST_CALLS" ' az login '
 assert_absent "$TEST_CALLS" '--internal-stop'

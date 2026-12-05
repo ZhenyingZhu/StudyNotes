@@ -31,10 +31,10 @@ objects.
 
 ### Requirements
 
-**Windows environment under review:** The scripts below implement the
-Ubuntu/WSL container prototype. Neither the proposed minimal WSL runtime nor
-the native Windows alternative is implemented. Private-feed restore and
-end-to-end acceptance remain blocked. See [PLAN.md](PLAN.md).
+The Windows scripts use Ubuntu in WSL 2 as the Docker host. The proposed
+minimal WSL runtime and native Windows alternative are not implemented.
+Package-feed access and live Azure sign-in depend on your environment.
+See [PLAN.md](PLAN.md) for broader milestone status.
 
 Use PowerShell 7 or later (`pwsh`) on Windows, or native Ubuntu, with Git.
 Install PowerShell 7 separately before running the Windows scripts; Windows
@@ -67,6 +67,13 @@ to a public or internal feed. No fully offline bootstrap is supported.
 
 ### Start and explore
 
+Choose the photo-analysis mode:
+
+| Mode | Behavior |
+|---|---|
+| `--mode mock` (default) | Runs the local app with deterministic suggestions; no paid AI calls. |
+| `--mode live` | Uses Azure OpenAI for real photo analysis; requires Azure access and incurs usage charges. See [live-mode setup and commands](#enable-real-photo-identification). |
+
 Run from the Item Organizer directory. Provision prerequisites only with
 administrator approval; normal startup does not install host tooling.
 
@@ -76,6 +83,16 @@ PowerShell 7 on Windows (elevate only for installation):
 pwsh -NoProfile -File .\scripts\install-prerequisites.ps1 --install --sources .\sources.conf
 pwsh -NoProfile -File .\scripts\start-environment.ps1 --sources .\sources.conf --mode mock --authenticate
 ```
+
+For real photo identification instead of mock suggestions, configure
+[ai.conf](#enable-real-photo-identification), then run:
+
+```powershell
+.\scripts\start-environment.ps1 --sources .\sources.conf --mode live --ai-config D:\ItemOrganizerConfig\ai.conf
+```
+
+`--sources` selects package/download sources; `--ai-config` selects Azure AI
+resource settings. Neither file replaces the other.
 
 Windows entry points run host commands as root inside WSL; no personal Linux
 account or Docker-group setup is required. Application processes run as the
@@ -122,14 +139,15 @@ On Windows:
 .\scripts\stop-environment.ps1
 ```
 
-To also stop the selected Ubuntu WSL distribution:
+This also stops the selected Ubuntu WSL distribution by default, interrupting
+**all processes in that distribution**, but not other WSL distributions.
+To stop only the project containers and leave WSL running:
 
 ```powershell
-.\scripts\stop-environment.ps1 --stop-wsl
+.\scripts\stop-environment.ps1 --keep-wsl
 ```
 
-`--stop-wsl` interrupts **all processes in that distribution**, not other WSL
-distributions. Use `--distribution NAME` when selecting a non-default eligible
+Use `--distribution NAME` when selecting a non-default eligible
 Ubuntu distribution for either startup or shutdown.
 
 On native Ubuntu:
@@ -159,30 +177,60 @@ to identify the failing step before changing credentials or configuration.
 
 ## Enable real photo identification
 
-Complete the quick-start setup and package restore first. Stop the mock
-services with `docker compose stop` before starting live mode.
-
-You need access to an Azure OpenAI resource and a ready vision-capable model
-deployment. Supply your resource details from PowerShell 7 on Windows:
+Complete the quick-start setup and package restore first. Before switching
+from mock to live mode, stop the existing services:
 
 ```powershell
-.\scripts\start-environment.ps1 --sources .\sources.conf --mode live --no-build `
-    --tenant-id <your-tenant-id> --endpoint <your-resource-https-endpoint> `
-    --deployment-name <your-deployment-name> --resource-group <your-resource-group> `
-    --resource-name <your-resource-name>
+.\scripts\stop-environment.ps1
 ```
+
+On native Ubuntu, use `bash scripts/stop-environment.sh`.
+
+You need access to an Azure OpenAI resource and a ready vision-capable model
+deployment. Copy [ai.conf.example](ai.conf.example) to your environment's
+`ai.conf`, for example `D:\ItemOrganizerConfig\ai.conf`, and fill in:
+
+```ini
+ENDPOINT=https://your-resource.openai.azure.com/
+DEPLOYMENT_NAME=your-deployment
+RESOURCE_NAME=your-resource
+RESOURCE_GROUP=your-resource-group
+# Optional:
+# TENANT_ID=your-tenant-id
+```
+
+If you already have a configured `ai.conf`, reuse it rather than overwriting it
+with the example.
+
+This uses the same unquoted `KEY=value` format as `sources.conf`, but is a
+separate file: `sources.conf` selects package/download sources; `ai.conf` selects
+Azure AI resources. Do not put credentials in `ai.conf`. Local files named
+`ai.conf` are ignored by Git.
+
+From PowerShell 7 on Windows:
+
+```powershell
+.\scripts\start-environment.ps1 --sources .\sources.conf --mode live `
+    --ai-config D:\ItemOrganizerConfig\ai.conf
+```
+
+Add `--no-build` to reuse an already prepared workspace image.
+
+Add `--detach` to leave live mode running after startup exits. Without it,
+keep the launching terminal open; no separate WSL terminal is required.
 
 Or from native Ubuntu:
 
 ```bash
 bash scripts/start-environment.sh \
     --sources ./sources.conf --mode live --no-build \
-    --tenant-id <your-tenant-id> \
-    --endpoint <your-resource-https-endpoint> \
-    --deployment-name <your-deployment-name> \
-    --resource-group <your-resource-group> \
-    --resource-name <your-resource-name>
+    --ai-config /path/to/ai.conf
 ```
+
+Explicit `--endpoint`, `--deployment-name`, `--resource-name`, `--resource-group`
+and `--tenant-id` options override the corresponding file values. Flag-only
+live startup remains supported. `--ai-config` requires `--mode live`; no AI
+configuration is loaded implicitly.
 
 Use the deployment name assigned in Azure, not just the model family. If the
 workspace container needs an Azure session, the script starts device-code
@@ -198,7 +246,9 @@ charges.** Photos and crops remain private within the application's storage
 and access controls; review the contents before sending them to the AI service.
 
 Press **Ctrl+C** in the live-startup terminal to stop its API and frontend.
-Run `docker compose stop` to stop the remaining local services.
+Run `.\scripts\stop-environment.ps1` to stop all project services and the
+selected WSL distribution. On native Ubuntu, use
+`bash scripts/stop-environment.sh` to stop project services.
 See [live startup details](docs/DEVELOPMENT.md#start-with-real-photo-identification)
 for validation-only mode and credential handling. Azure login may survive
 stop/start of the same container, but is not included in images or persisted

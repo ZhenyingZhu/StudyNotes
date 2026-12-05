@@ -43,6 +43,19 @@ read_settings() {
   done < "$path"
 }
 
+validate_ai_value() {
+  local key="$1" value="$2"
+  case "$key" in
+    ENDPOINT)
+      [[ "$value" =~ ^https://[a-zA-Z0-9.-]+(:[0-9]{1,5})?(/[^[:space:]@\?\#\\]*)?$ ]] ||
+        { fail "AI ENDPOINT requires an HTTPS URI without credentials, query or fragment."; return 1; } ;;
+    DEPLOYMENT_NAME|RESOURCE_NAME|RESOURCE_GROUP|TENANT_ID)
+      [[ -n "$value" && "$value" != -* && "$value" != *[[:space:]]* ]] ||
+        { fail "AI ${key} requires a nonempty identifier without whitespace or a leading hyphen."; return 1; } ;;
+    *) fail "Unknown AI configuration key ${key}."; return 1 ;;
+  esac
+}
+
 load_sources() {
   local key value port
   read_settings "$1" sources || return 1
@@ -402,16 +415,16 @@ copy_configuration() {
 main() (
   local script_path project_root repository_root source_path="" credential_path="" download_auth="" apt_auth=""
   local docker_config="" client_directory="" custom_ca="" mode=mock detached=false no_build=false validate=false browser=false skip_start=false prepare_workspace=false authenticate=false
-  local nuget_config="" npm_config=""
+  local nuget_config="" npm_config="" ai_config=""
   local tenant="" endpoint="" deployment="" resource="" group="" remote_directory="" token="" stop_on_exit=false launch_pid=""
   script_path="$(realpath -- "${BASH_SOURCE[0]}")"
   project_root="$(dirname "$(dirname "$script_path")")"
   while (($#)); do
     case "$1" in
-      --sources|--credentials|--download-auth|--apt-auth|--docker-config|--custom-ca|--mode|--tenant-id|--endpoint|--deployment-name|--resource-name|--resource-group)
+      --sources|--ai-config|--credentials|--download-auth|--apt-auth|--docker-config|--custom-ca|--mode|--tenant-id|--endpoint|--deployment-name|--resource-name|--resource-group)
         [[ $# -ge 2 && -n "$2" && "$2" != --* ]] || { fail "Option $1 requires a value."; exit 1; }
         case "$1" in
-          --sources) source_path="$2" ;; --credentials) credential_path="$2" ;;
+          --sources) source_path="$2" ;; --ai-config) ai_config="$2" ;; --credentials) credential_path="$2" ;;
           --download-auth) download_auth="$2" ;; --apt-auth) apt_auth="$2" ;;
           --docker-config) docker_config="$2" ;; --custom-ca) custom_ca="$2" ;;
           --mode) mode="$2" ;; --tenant-id) tenant="$2" ;; --endpoint) endpoint="$2" ;;
@@ -428,6 +441,7 @@ main() (
         echo "Native NuGet/npm files are selected by the manifest; --credentials is no longer supported."
         echo "Optional files: --download-auth (netrc), --apt-auth, --docker-config, --custom-ca."
         echo "Live options: --endpoint, --deployment-name, --resource-name, --resource-group, --tenant-id."
+        echo "Use --ai-config /path/to/ai.conf for live settings; explicit live options override its values."
         echo "Other options: --validate-only, --prepare-browser, --skip-application-start, --authenticate."
         exit 0 ;;
       *) fail "Unknown startup option $1."; exit 1 ;;
@@ -435,6 +449,29 @@ main() (
   done
   [[ -n "$source_path" ]] || { fail "--sources is required; no default sources are used."; exit 1; }
   [[ "$mode" == mock || "$mode" == live ]] || { fail "--mode must be mock or live."; exit 1; }
+  if [[ -n "$ai_config" ]]; then
+    [[ "$mode" == live ]] || { fail "--ai-config requires --mode live."; exit 1; }
+    local -A ai_settings=()
+    local ai_key
+    read_settings "$ai_config" ai_settings
+    for ai_key in "${!ai_settings[@]}"; do
+      validate_ai_value "$ai_key" "${ai_settings[$ai_key]}"
+    done
+    endpoint="${endpoint:-${ai_settings[ENDPOINT]:-}}"
+    deployment="${deployment:-${ai_settings[DEPLOYMENT_NAME]:-}}"
+    resource="${resource:-${ai_settings[RESOURCE_NAME]:-}}"
+    group="${group:-${ai_settings[RESOURCE_GROUP]:-}}"
+    tenant="${tenant:-${ai_settings[TENANT_ID]:-}}"
+  fi
+  if [[ "$mode" == live ]]; then
+    [[ -n "$endpoint" && -n "$deployment" && -n "$resource" && -n "$group" ]] ||
+      { fail "Live mode requires ENDPOINT, DEPLOYMENT_NAME, RESOURCE_NAME and RESOURCE_GROUP through --ai-config or the corresponding CLI options."; exit 1; }
+    validate_ai_value ENDPOINT "$endpoint"
+    validate_ai_value DEPLOYMENT_NAME "$deployment"
+    validate_ai_value RESOURCE_NAME "$resource"
+    validate_ai_value RESOURCE_GROUP "$group"
+    [[ -z "$tenant" ]] || validate_ai_value TENANT_ID "$tenant"
+  fi
   [[ -z "$custom_ca" || "$no_build" == false ]] ||
     { fail "--custom-ca requires an image build; do not combine it with --no-build."; exit 1; }
   require_ubuntu
@@ -460,12 +497,6 @@ main() (
     docker_command=(docker --config "$docker_config")
   else
     docker_command=(docker --config "$client_directory")
-  fi
-  if [[ "$mode" == live ]]; then
-    [[ "$endpoint" == https://* && "$endpoint" != *'@'* && "$endpoint" != *'?'* &&
-       "${endpoint#https://}" =~ ^[a-zA-Z0-9.-]+(:[0-9]+)?(/[^[:space:]]*)?$ &&
-       -n "$deployment" && -n "$resource" && -n "$group" ]] ||
-      { fail "Live mode requires --endpoint (HTTPS), --deployment-name, --resource-name and --resource-group."; exit 1; }
   fi
   check_engine
   cd "$project_root"

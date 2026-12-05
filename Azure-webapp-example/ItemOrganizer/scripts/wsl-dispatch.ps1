@@ -204,11 +204,13 @@ function Invoke-ItemOrganizerWsl {
 
     $distribution = ''
     $distributionSpecified = $false
-    $stopWsl = $false
+    $stopWsl = $ScriptName -eq 'stop-environment'
     $forwarded = [System.Collections.Generic.List[string]]::new()
     for ($index = 0; $index -lt $ScriptArguments.Count; $index++) {
         if ($ScriptArguments[$index] -eq '--stop-wsl' -and $ScriptName -eq 'stop-environment') {
             $stopWsl = $true
+        } elseif ($ScriptArguments[$index] -eq '--keep-wsl' -and $ScriptName -eq 'stop-environment') {
+            $stopWsl = $false
         } elseif ($ScriptArguments[$index] -eq '--distribution') {
             if ($distributionSpecified -or $index + 1 -ge $ScriptArguments.Count -or
                 [string]::IsNullOrWhiteSpace($ScriptArguments[$index + 1]) -or
@@ -231,7 +233,7 @@ function Invoke-ItemOrganizerWsl {
         if (-not $distribution) { throw 'No eligible Ubuntu WSL 2 distribution is installed. Run the explicit prerequisite installer.' }
     }
 
-    $pathOptions = @('--sources', '--credentials', '--download-auth', '--apt-auth', '--docker-config', '--custom-ca')
+    $pathOptions = @('--sources', '--ai-config', '--credentials', '--download-auth', '--apt-auth', '--docker-config', '--custom-ca')
     for ($index = 0; $index -lt $forwarded.Count; $index++) {
         if ($forwarded[$index] -in $pathOptions) {
             if ($index + 1 -ge $forwarded.Count -or [string]::IsNullOrEmpty($forwarded[$index + 1]) -or

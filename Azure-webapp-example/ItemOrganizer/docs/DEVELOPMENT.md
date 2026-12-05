@@ -208,11 +208,12 @@ while preserving data, use the shutdown entry point:
 .\scripts\stop-environment.ps1
 ```
 
-Add `--stop-wsl` to stop the selected WSL distribution after the containers stop.
-This interrupts all other processes in that distribution; other distributions
+The Windows script stops the selected WSL distribution after the containers stop
+by default. This interrupts all other processes in that distribution; other distributions
 are untouched. `--distribution NAME` selects the same distribution used for
 startup. WSL termination is never attempted if stopping the containers fails.
-Without `--stop-wsl`, the script does not explicitly terminate WSL or Docker.
+Use `--keep-wsl` to stop only project containers without explicitly terminating
+WSL or Docker. The previous `--stop-wsl` option remains accepted for compatibility.
 No source manifest, package restore, image build or account setup is needed.
 
 On native Ubuntu, use `bash scripts/stop-environment.sh`. Both shutdown entry
@@ -232,6 +233,7 @@ Keepalive launch failures are reported by the PowerShell launcher.
 | `--skip-application-start` | Build/prepare/check the container environment without application restore/migration/startup. |
 | `--prepare-browser` | Let the locked Playwright package install Chromium from `PLAYWRIGHT_DOWNLOAD_HOST`. |
 | `--authenticate` | Allow workspace NuGet/npm provider sign-in and credential refresh before package restore. |
+| `--ai-config` | Read live Azure AI settings from an explicitly selected `KEY=value` file; CLI live settings override it. |
 | `--custom-ca` | Add an approved container CA during build; incompatible with `--no-build`. |
 
 Logs are inside workspace at `/tmp/itemorganizer/api.log` and `frontend.log`.
@@ -242,21 +244,31 @@ its writable filesystem; Compose recreation does not.
 
 ### Start with real photo identification
 
+Copy [ai.conf.example](../ai.conf.example) to an environment-specific `ai.conf`
+and set `ENDPOINT`, `DEPLOYMENT_NAME`, `RESOURCE_NAME` and `RESOURCE_GROUP`.
+`TENANT_ID` is optional and may be omitted. This file contains resource settings,
+not credentials or package/download sources; keep those in their existing
+authentication mechanisms and `sources.conf`, respectively.
+
 ```powershell
 .\scripts\start-environment.ps1 --sources .\sources.conf --mode live --no-build `
-  --endpoint <resource-https-endpoint> --deployment-name <deployment-name> `
-  --resource-name <resource-name> --resource-group <resource-group> `
-  --tenant-id <tenant-id>
+  --ai-config D:\ItemOrganizerConfig\ai.conf
 ```
 
 Or on native Ubuntu:
 
 ```bash
 bash scripts/start-environment.sh --sources ./sources.conf --mode live --no-build \
-  --endpoint <resource-https-endpoint> --deployment-name <deployment-name> \
-  --resource-name <resource-name> --resource-group <resource-group> \
-  --tenant-id <tenant-id>
+  --ai-config /path/to/ai.conf
 ```
+
+The existing `--endpoint`, `--deployment-name`, `--resource-name`,
+`--resource-group` and `--tenant-id` options override file values regardless of
+option order. Flag-only live commands remain valid. The existing `.conf` reader
+accepts unique, nonempty, unquoted `KEY=value` entries and whole-line `#` comments,
+including CRLF files. Unknown keys and invalid values are rejected before Docker
+work. The file is never executed as code or loaded implicitly. `--ai-config`
+with mock mode is an error. Local `ai.conf` files are ignored by Git.
 
 Resource values have no personal/project-specific defaults. Live mode checks
 the workspace Azure session, starts device-code login if missing, rechecks

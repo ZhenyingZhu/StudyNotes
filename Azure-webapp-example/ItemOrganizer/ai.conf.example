@@ -1,0 +1,8 @@
+# Copy to your environment's ai.conf and replace the example resource values.
+# Unquoted KEY=value entries only. Never put credentials in this file.
+ENDPOINT=https://your-resource.openai.azure.com/
+DEPLOYMENT_NAME=your-deployment
+RESOURCE_NAME=your-resource
+RESOURCE_GROUP=your-resource-group
+# Optional tenant selection:
+# TENANT_ID=your-tenant-id

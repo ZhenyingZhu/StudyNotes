@@ -9,8 +9,9 @@ stop_environment() (
       --help)
         echo "Usage: bash scripts/stop-environment.sh"
         echo "Stops project containers without deleting containers, images, volumes or stored data."
-        echo "Windows: stop-environment.ps1 also accepts --distribution NAME and --stop-wsl."
-        echo "--stop-wsl terminates every process in the selected WSL distribution after stopping the project."
+        echo "Windows: stop-environment.ps1 terminates the selected WSL distribution after stopping the project."
+        echo "This stops every process in that distribution. Use --keep-wsl to leave WSL running."
+        echo "Use --distribution NAME to select Ubuntu. --stop-wsl remains accepted for compatibility."
         exit 0 ;;
       *) fail "Unknown shutdown option $1."; exit 1 ;;
     esac

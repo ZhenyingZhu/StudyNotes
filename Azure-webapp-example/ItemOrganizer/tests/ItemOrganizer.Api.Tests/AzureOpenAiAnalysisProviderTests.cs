@@ -52,6 +52,32 @@ public sealed class AzureOpenAiAnalysisProviderTests
     }
 
     [Fact]
+    public async Task Bounding_box_schema_uses_provider_compatible_numeric_bounds()
+    {
+        var storage = new FakePhotoStorage();
+        storage.Seed("photos/test", [1], "image/png");
+        var handler = new RecordingHandler(
+            HttpStatusCode.OK,
+            CreateResponsePayload());
+        var provider = CreateProvider(storage, handler, includeApiKey: true);
+
+        await provider.AnalyzeAsync(CreateRequest(), CancellationToken.None);
+
+        using var request = JsonDocument.Parse(
+            Assert.IsType<string>(handler.RequestBody));
+        var coordinates = request.RootElement
+            .GetProperty("text").GetProperty("format").GetProperty("schema")
+            .GetProperty("properties").GetProperty("items").GetProperty("items")
+            .GetProperty("properties").GetProperty("boundingBox")
+            .GetProperty("properties");
+        foreach (var coordinate in coordinates.EnumerateObject())
+        {
+            Assert.Equal(0, coordinate.Value.GetProperty("minimum").GetDouble());
+            Assert.Equal(1, coordinate.Value.GetProperty("maximum").GetDouble());
+        }
+    }
+
+    [Fact]
     public async Task Uses_bearer_token_when_api_key_is_absent()
     {
         var storage = new FakePhotoStorage();
@@ -136,6 +162,7 @@ public sealed class AzureOpenAiAnalysisProviderTests
     [InlineData(0.1, 0.8, 0.3, 0.4)]
     [InlineData(-0.1, 0.2, 0.3, 0.4)]
     [InlineData(0.1, 0.2, 0, 0.4)]
+    [InlineData(0.1, 0.2, 0.3, 0)]
     [InlineData(0.1, 0.2, 0.3, -0.4)]
     public async Task Invalid_bounding_boxes_preserve_detections_with_a_warning(
         decimal x, decimal y, decimal width, decimal height)

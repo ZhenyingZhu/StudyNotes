@@ -328,18 +328,20 @@ public sealed class AzureOpenAiAnalysisProvider(
             ["required"] = new JsonArray("x", "y", "width", "height"),
             ["properties"] = new JsonObject
             {
-                ["x"] = NormalizedCoordinate(0),
-                ["y"] = NormalizedCoordinate(0),
-                ["width"] = NormalizedCoordinate(double.Epsilon),
-                ["height"] = NormalizedCoordinate(double.Epsilon)
+                ["x"] = NormalizedCoordinate(),
+                ["y"] = NormalizedCoordinate(),
+                ["width"] = NormalizedCoordinate(),
+                ["height"] = NormalizedCoordinate()
             }
         };
 
-    private static JsonObject NormalizedCoordinate(double minimum) =>
+    // Azure's structured-output decoder fails on subnormal bounds.
+    // Positive dimensions are enforced by NormalizedBoundingBox after parsing.
+    private static JsonObject NormalizedCoordinate() =>
         new()
         {
             ["type"] = "number",
-            ["minimum"] = minimum,
+            ["minimum"] = 0,
             ["maximum"] = 1
         };
 

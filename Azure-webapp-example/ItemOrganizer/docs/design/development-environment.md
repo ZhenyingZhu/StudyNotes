@@ -397,7 +397,17 @@ review remains mandatory in either mode.
 
 ## Command interface
 
-`sources.conf` must contain every required input for the selected operation.
+`sources.conf` contains package/download source inputs, not AI runtime settings.
+Live startup accepts `--ai-config /path/to/ai.conf` using the shared `.conf`
+reader and explicit path translation on Windows. The file supports `ENDPOINT`,
+`DEPLOYMENT_NAME`, `RESOURCE_NAME`, `RESOURCE_GROUP` and optional `TENANT_ID`.
+Corresponding CLI arguments override file values; flag-only live startup
+remains supported. No AI config is loaded implicitly, and `--ai-config` is
+rejected in mock mode. Unknown/duplicate keys, empty entries, invalid values and
+missing required merged settings fail before Docker work. Configuration is data,
+never executable shell code. Credentials do not belong in this file.
+
+Check in `ai.conf.example`, not environment-specific `ai.conf` files.
 
 From PowerShell 7 on Windows:
 
