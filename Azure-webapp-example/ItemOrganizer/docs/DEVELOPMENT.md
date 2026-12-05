@@ -96,7 +96,7 @@ sources only and are not runtime defaults or fallbacks.
 | Debian workspace apt | `WORKSPACE_APT_URI`, `WORKSPACE_APT_SECURITY_URI` |
 | Docker/Azure CLI apt and signing keys | `DOCKER_APT_URI`, `AZURE_CLI_APT_URI`, `DOCKER_SIGNING_KEY_URI`, `AZURE_CLI_SIGNING_KEY_URI` |
 | Image registries | `WORKSPACE_REGISTRY`, `POSTGRES_REGISTRY`, `AZURITE_REGISTRY` |
-| Windows/Ubuntu setup | `WSL_RELEASE_BASE_URI`, `UBUNTU_WSL_BASE_URI` |
+| Windows/Ubuntu setup | `WSL_RELEASE_BASE_URI`, `UBUNTU_WSL_BASE_URI` (amd64 releases), `UBUNTU_WSL_ARM64_BASE_URI` (arm64 releases) |
 | .NET installer | `DOTNET_INSTALL_SCRIPT_URI`, `DOTNET_INSTALL_FEED_URI` |
 | Bicep/browser | `BICEP_RELEASE_BASE_URI`, `PLAYWRIGHT_DOWNLOAD_HOST` |
 | Credential-provider bootstrap | `NUGET_CREDENTIAL_PROVIDER_BASE_URI`, `NPM_CREDENTIAL_PROVIDER_REGISTRY_URI` |

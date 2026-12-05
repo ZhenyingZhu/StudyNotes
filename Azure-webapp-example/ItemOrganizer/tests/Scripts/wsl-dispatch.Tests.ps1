@@ -12,7 +12,8 @@ Set-Content -LiteralPath $native -Value 'synthetic'
 Set-Content -LiteralPath $manifest -Value @(
     "NUGET_CONFIG=$native", "NPM_CONFIG=$native",
     'WSL_RELEASE_BASE_URI=https://wsl.example/releases',
-    'UBUNTU_WSL_BASE_URI=https://ubuntu.example/wsl')
+    'UBUNTU_WSL_BASE_URI=https://ubuntu.example/wsl',
+    'UBUNTU_WSL_ARM64_BASE_URI=https://ubuntu.example/arm64')
 $script:calls = [Collections.Generic.List[object]]::new()
 $script:scenario = 'success'
 $script:installed = $false
@@ -167,7 +168,15 @@ try {
     Assert-Equal $call[3] 'root'
     $download = @($script:calls | Where-Object { $_[0] -eq 'download' })
     Assert-Equal $download.Count 1
-    Assert-Equal $download[0][1].StartsWith('https://ubuntu.example/wsl/noble/daily-live/') $true
+    $pins = Read-ItemOrganizerSettings (Join-Path $project 'scripts\tool-versions.conf')
+    $release = $pins.UBUNTU_WSL_VERSION
+    $architecture = [Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString().ToLowerInvariant()
+    $expectedImage = if ($architecture -eq 'arm64') {
+        "https://ubuntu.example/arm64/$release/release/ubuntu-$release-wsl-arm64.wsl"
+    } else {
+        "https://ubuntu.example/wsl/$release/ubuntu-$release-wsl-amd64.wsl"
+    }
+    Assert-Equal $download[0][1] $expectedImage
     Assert-Equal $download[0][2].Length 64
     Pass 'Only approved installer provisions pinned Ubuntu and uses administrator execution'
     Assert-Equal (Invoke-Test install-prerequisites @('--install', '--sources', $manifest)) 0

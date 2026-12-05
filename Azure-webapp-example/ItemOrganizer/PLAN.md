@@ -92,6 +92,30 @@ and validation evidence live in `docs/history`, not in the designs.
 
 ## Delivery sequence and quality gates
 
+### Windows launcher usability gate
+
+`scripts\start-environment.ps1` must be the supported Windows entry point for
+building and starting the application. Users must not need to replace it with
+hand-written `wsl --exec bash` commands, Linux checkout paths, or a separate
+WSL terminal to make the documented startup work.
+
+- The prerequisite installer and launcher must agree on the WSL execution
+  account and Docker access policy. Do not assume the distribution's default
+  user is root or already has Docker access.
+- Resolve required account/access setup through the explicit prerequisite
+  workflow. Keep ordinary startup free of silent privilege escalation,
+  automatic group membership changes, and Docker socket permission changes.
+  Any supported root execution must be an explicit, documented launcher policy,
+  not an ad hoc command-line workaround.
+- If Docker access fails, diagnose engine availability separately from user
+  permissions and direct recovery through the project scripts. Fix missing
+  script capabilities rather than treating manual WSL commands as the solution.
+- Validate the documented PowerShell startup after prerequisite installation,
+  including a non-root default WSL user without pre-existing Docker access.
+  Verify application readiness, foreground Ctrl+C cleanup, detached startup,
+  and restart from a stopped distribution. Installer success alone does not
+  establish that the development workflow is ready.
+
 Select the Windows host approach and resolve approved private-feed access
 before completing environment implementation and end-to-end validation.
 Resolve Milestone 6's remaining gate. The next product capability is

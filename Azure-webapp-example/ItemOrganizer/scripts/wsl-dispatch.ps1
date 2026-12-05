@@ -134,7 +134,14 @@ function Initialize-ItemOrganizerPlatform {
             $hash = $pins["UBUNTU_WSL_$($imageArchitecture.ToUpperInvariant())_SHA256"]
             $image = Join-Path $temporary 'ubuntu.wsl'
             $base = $settings.UBUNTU_WSL_BASE_URI.TrimEnd('/')
-            Save-ItemOrganizerDownload "$base/noble/daily-live/$($pins.UBUNTU_WSL_BUILD)/noble-wsl-$imageArchitecture.wsl" $image $hash
+            $release = $pins.UBUNTU_WSL_VERSION
+            $releasePath = "$release"
+            if ($imageArchitecture -eq 'arm64') {
+                if (-not $settings.ContainsKey('UBUNTU_WSL_ARM64_BASE_URI')) { throw 'Missing installer source key UBUNTU_WSL_ARM64_BASE_URI.' }
+                $base = $settings.UBUNTU_WSL_ARM64_BASE_URI.TrimEnd('/')
+                $releasePath = "$release/release"
+            }
+            Save-ItemOrganizerDownload "$base/$releasePath/ubuntu-$release-wsl-$imageArchitecture.wsl" $image $hash
             & wsl.exe --install --from-file $image --name $distribution --version 2 --no-launch | Out-Host
             if ($LASTEXITCODE -ne 0) { throw 'Ubuntu installation failed; inspect WSL diagnostics. No existing distribution was removed.' }
         }
