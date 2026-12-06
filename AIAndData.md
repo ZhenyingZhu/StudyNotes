@@ -901,6 +901,16 @@ Agent Factory
 - Queue: holds tasks or intents for agents to process
 - Review Gate: human judgment step to ensure correctness and quality before deployment
 
+Agency
+
+- Plan
+- Activate: work item assignment
+- Execute
+- Verify
+- Trust
+- Ship
+- Learn
+
 ## Agent
 
 <https://github.com/caramaschiHG/awesome-ai-agents-2026>
