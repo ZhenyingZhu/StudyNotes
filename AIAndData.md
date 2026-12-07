@@ -911,6 +911,8 @@ Agency
 - Ship
 - Learn
 
+Batch run seems like a supported feature.
+
 ## Agent
 
 <https://github.com/caramaschiHG/awesome-ai-agents-2026>
