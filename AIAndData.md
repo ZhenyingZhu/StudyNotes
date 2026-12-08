@@ -913,6 +913,18 @@ Agency
 
 Batch run seems like a supported feature.
 
+- App is for a services, MI is for resources
+- Auth are different. Both can use Federation (trusting another system's Proof of identity). App uses cert/secret, MI uses Azure managed credentials. Both cannot run locally
+-  But the official doc says app not MI is allowed
+- WIF: Workload Identity Federation
+
+Different objects:
+
+- User: human
+- App: global blueprint of a custom app
+- SP: the local runtime ID of an app
+- Enterprise App: Azure admin portal view for a SP
+
 ## Agent
 
 <https://github.com/caramaschiHG/awesome-ai-agents-2026>
