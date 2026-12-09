@@ -34,7 +34,9 @@ and validating the development environment; compatibility is not validation.
 
 The plan is accepted. Manual inventory, secure photo ingestion, asynchronous
 analysis, explicit review and private crops have historical validation.
-Keyword search exists; semantic search is not implemented.
+Live AI identification produces Chinese item names and descriptions, with
+Chinese-output acceptance verified separately from the waived recognition
+benchmark. Keyword search exists; semantic search is not implemented.
 
 The Ubuntu-host prototype built the workspace image and passed real
 pre-restore smoke checks, plus 59 mocked shell and 22 mocked Windows
@@ -45,15 +47,16 @@ The ownership fixes allowed restore to reach private-feed authentication.
 Private NuGet restore is **blocked by rejected Microsoft sign-in**. The exact
 account/application/policy restriction is not established. This is separate
 from Linux runtime problems; changing operating systems does not guarantee
-feed access. Application builds, tests and lifecycle acceptance remain pending.
+feed access. Fresh application restores and full environment lifecycle acceptance
+remain pending. Milestone 8 validation used existing workspace dependencies.
 
 Native Windows tools are available for the application stack, but that
 alternative has not been implemented or validated. It would require a
 Windows-compatible PostgreSQL service or external database and Azurite
 running on Windows, rather than the existing Linux service containers.
 
-The current changes are a work-in-progress checkpoint, not milestone
-completion. See the [latest environment status](docs/history/milestone-status.md#current-revision-status-november-29-2026)
+The environment changes remain a work-in-progress checkpoint, not environment
+milestone completion. See the [latest environment status](docs/history/milestone-status.md#current-revision-status-november-29-2026)
 for implementation evidence and remaining gates.
 
 Detailed specifications live in `docs/design`; dated progress, revisions
@@ -69,10 +72,10 @@ and validation evidence live in `docs/history`, not in the designs.
 | 5 | Private photo ingestion and storage | Complete and verified | [Photos](docs/design/milestone-5-photos.md) |
 | 6 | Deterministic asynchronous analysis | Reopened for revised structured-output/bounding-box gate | [Analysis pipeline](docs/design/milestone-6-analysis-pipeline.md) |
 | 7 | Explicit review and private crops | Complete, including reopened scope; October 7 validation | [Review workflow](docs/design/milestone-7-review.md) |
-| 8 | Measured live AI feasibility | Remaining gate waived, not validated | [Live AI](docs/design/milestone-8-live-ai.md) |
-| 8A | Hybrid semantic inventory search | Planned; not implemented | [Semantic search](docs/design/milestone-8a-semantic-search.md) |
+| 8 | Live AI identification with Chinese item names and descriptions | Complete and verified; recognition benchmark remains waived | [Live AI](docs/design/milestone-8-live-ai.md) |
 | 9 | Remaining Azure integrations and observability | Planned | [Azure integrations](docs/design/milestone-9-azure-integrations.md) |
 | 10 | Infrastructure, CI/CD and production readiness | Planned | [Production](docs/design/milestone-10-production.md) |
+| 11 | Hybrid semantic inventory search | Planned; not implemented | [Semantic search](docs/design/milestone-11-semantic-search.md) |
 
 ## Shared designs and evidence
 
@@ -122,9 +125,11 @@ WSL terminal to make the documented startup work.
 
 Select the Windows host approach and resolve approved private-feed access
 before completing environment implementation and end-to-end validation.
-Resolve Milestone 6's remaining gate. The next product capability is
-Milestone 8A; complete its search gate before Milestones 9 and 10. Milestone
-8's waived feasibility gate does not block later work.
+Resolve Milestone 6's remaining gate. Milestone 8's Chinese item names and
+descriptions are verified; continue with Milestones 9 and 10. Semantic search is
+deferred to Milestone 11, after production readiness, and does not block
+Milestones 9 or 10. Milestone 8's waived feasibility gate remains waived;
+it does not waive the Chinese-output acceptance criteria.
 
 - A milestone is complete only after its documented end-to-end exit criteria
   pass. Otherwise report code-complete, blocked or unvalidated work explicitly.

@@ -1,14 +1,21 @@
 using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Azure.Core;
 using ItemOrganizer.Api;
+using ItemOrganizer.Infrastructure;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ItemOrganizer.Api.Tests;
 
-public sealed class AzureOpenAiAnalysisProviderTests
+public sealed class AzureOpenAiAnalysisProviderTests(ApiFactory factory)
+    : IClassFixture<ApiFactory>
 {
     [Fact]
     public async Task Sends_private_photo_and_parses_structured_output()
@@ -27,7 +34,9 @@ public sealed class AzureOpenAiAnalysisProviderTests
             CreateRequest(),
             CancellationToken.None);
 
-        Assert.Equal("USB-C cable", Assert.Single(result.Items).Name);
+        var item = Assert.Single(result.Items);
+        Assert.Equal("USB-C \u6570\u636e\u7ebf", item.Name);
+        Assert.Equal("\u9ed1\u8272\u7f16\u7ec7 USB-C \u6570\u636e\u7ebf", item.Description);
         Assert.Equal("test-key", handler.ApiKey);
         Assert.Null(handler.Authorization);
         Assert.Equal(
@@ -49,6 +58,175 @@ public sealed class AzureOpenAiAnalysisProviderTests
             .GetProperty("format")
             .GetProperty("strict")
             .GetBoolean());
+        var systemPrompt = request.RootElement
+            .GetProperty("input")[0].GetProperty("content")[0]
+            .GetProperty("text").GetString();
+        Assert.Contains("name and description in Chinese", systemPrompt);
+        Assert.Contains("regardless of the language", systemPrompt);
+        Assert.Contains("brand names, model numbers", systemPrompt);
+        var itemSchema = request.RootElement.GetProperty("text")
+            .GetProperty("format").GetProperty("schema")
+            .GetProperty("properties").GetProperty("items").GetProperty("items");
+        foreach (var field in new[] { "name", "description" })
+        {
+            Assert.Contains(
+                itemSchema.GetProperty("required").EnumerateArray(),
+                value => value.GetString() == field);
+            var property = itemSchema.GetProperty("properties").GetProperty(field);
+            Assert.Equal("string", property.GetProperty("type").GetString());
+            Assert.Equal(1, property.GetProperty("minLength").GetInt32());
+            Assert.Contains("Chinese", property.GetProperty("description").GetString());
+        }
+    }
+
+    [Theory]
+    [InlineData("name", null)]
+    [InlineData("name", "")]
+    [InlineData("name", "   ")]
+    [InlineData("name", "USB-C cable")]
+    [InlineData("description", null)]
+    [InlineData("description", "")]
+    [InlineData("description", "   ")]
+    [InlineData("description", "Black braided cable")]
+    public async Task Missing_or_non_Chinese_item_text_is_rejected(
+        string field,
+        string? value)
+    {
+        var envelope = JsonNode.Parse(CreateResponsePayload())!.AsObject();
+        var output = JsonNode.Parse(
+            envelope["output_text"]!.GetValue<string>())!.AsObject();
+        output["items"]![0]![field] = value;
+        envelope["output_text"] = output.ToJsonString();
+        var storage = new FakePhotoStorage();
+        storage.Seed("photos/test", [1], "image/png");
+        var provider = CreateProvider(
+            storage,
+            new RecordingHandler(HttpStatusCode.OK, envelope.ToJsonString()),
+            includeApiKey: true);
+
+        var exception = await Assert.ThrowsAsync<AnalysisProviderInvalidOutputException>(
+            () => provider.AnalyzeAsync(CreateRequest(), CancellationToken.None));
+
+        Assert.Equal(
+            "Azure OpenAI returned malformed structured output.",
+            exception.Message);
+    }
+
+    [Theory]
+    [InlineData("name", 201)]
+    [InlineData("description", 1_001)]
+    public async Task Overlong_Chinese_item_text_is_rejected(string field, int length)
+    {
+        var envelope = JsonNode.Parse(CreateResponsePayload())!.AsObject();
+        var output = JsonNode.Parse(
+            envelope["output_text"]!.GetValue<string>())!.AsObject();
+        output["items"]![0]![field] = new string('\u4e00', length);
+        envelope["output_text"] = output.ToJsonString();
+        var storage = new FakePhotoStorage();
+        storage.Seed("photos/test", [1], "image/png");
+        var provider = CreateProvider(
+            storage,
+            new RecordingHandler(HttpStatusCode.OK, envelope.ToJsonString()),
+            includeApiKey: true);
+
+        await Assert.ThrowsAsync<AnalysisProviderInvalidOutputException>(
+            () => provider.AnalyzeAsync(CreateRequest(), CancellationToken.None));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Chinese_detections_survive_review_and_allow_user_corrections(
+        bool editInEnglish)
+    {
+        using var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Add("X-Test-Tenant", ApiFactory.TenantId.ToString());
+        client.DefaultRequestHeaders.Add("X-Test-Owner", ApiFactory.OwnerId.ToString());
+        client.DefaultRequestHeaders.Add(
+            "X-Test-Scope",
+            "ItemOrganizer.Read ItemOrganizer.Write ItemOrganizer.Analyze");
+        using var upload = new MultipartFormDataContent();
+        using var file = new ByteArrayContent(
+            factory.PhotoStorage.Photos["private/photo.webp"].Content);
+        file.Headers.ContentType = new MediaTypeHeaderValue("image/png");
+        upload.Add(file, "file", "inventory.png");
+        var uploaded = await client.PostAsync("/api/v1/photos", upload);
+        uploaded.EnsureSuccessStatusCode();
+        using var photo = await uploaded.Content.ReadFromJsonAsync<JsonDocument>();
+        var photoId = photo!.RootElement.GetProperty("id").GetGuid();
+        var started = await client.PostAsync($"/api/v1/photos/{photoId}/analyses", null);
+        Assert.Equal(HttpStatusCode.Accepted, started.StatusCode);
+        using var queued = await started.Content.ReadFromJsonAsync<JsonDocument>();
+        var analysisId = queued!.RootElement.GetProperty("id").GetGuid();
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var dbContext = scope.ServiceProvider.GetRequiredService<ItemOrganizerDbContext>();
+            var analysis = await dbContext.Analyses.SingleAsync(row => row.Id == analysisId);
+            var request = CreateRequest() with
+            {
+                PhotoId = photoId,
+                PromptVersion = analysis.PromptVersion,
+                SchemaVersion = analysis.SchemaVersion,
+                Model = analysis.Model
+            };
+            var provider = CreateProvider(
+                factory.PhotoStorage,
+                new RecordingHandler(HttpStatusCode.OK, CreateResponsePayload(request)),
+                includeApiKey: true);
+            var processor = new AnalysisProcessor(
+                dbContext,
+                provider,
+                new AnalysisResultPersistence(dbContext),
+                NullLogger<AnalysisProcessor>.Instance);
+
+            var processed = await processor.ProcessAsync(
+                analysisId, "chinese-review", CancellationToken.None);
+
+            Assert.Equal(AnalysisProcessingDisposition.Complete, processed.Disposition);
+            Assert.False(await dbContext.Items.AnyAsync(item => item.AnalysisId == analysisId));
+        }
+
+        using var review = await client.GetFromJsonAsync<JsonDocument>(
+            $"/api/v1/analyses/{analysisId}");
+        var detection = Assert.Single(review!.RootElement.GetProperty("detections").EnumerateArray());
+        const string chineseName = "USB-C \u6570\u636e\u7ebf";
+        const string chineseDescription = "\u9ed1\u8272\u7f16\u7ec7 USB-C \u6570\u636e\u7ebf";
+        Assert.Equal(chineseName, detection.GetProperty("name").GetString());
+        Assert.Equal(chineseDescription, detection.GetProperty("description").GetString());
+        var reviewedName = editInEnglish ? "USB-C cable" : chineseName;
+        var reviewedDescription = editInEnglish ? "User corrected cable" : chineseDescription;
+        var confirmed = await client.PostAsJsonAsync(
+            $"/api/v1/analyses/{analysisId}/confirm",
+            new
+            {
+                detections = new[]
+                {
+                    new
+                    {
+                        id = detection.GetProperty("id").GetGuid(),
+                        accepted = true,
+                        name = reviewedName,
+                        description = reviewedDescription,
+                        category = "Electronics",
+                        quantity = 1,
+                        containerId = (Guid?)null,
+                        boundingBox = (object?)null
+                    }
+                }
+            });
+        Assert.Equal(HttpStatusCode.OK, confirmed.StatusCode);
+
+        using var assertScope = factory.Services.CreateScope();
+        var assertContext = assertScope.ServiceProvider.GetRequiredService<ItemOrganizerDbContext>();
+        var item = await assertContext.Items.SingleAsync(row => row.AnalysisId == analysisId);
+        using var inventory = await client.GetFromJsonAsync<JsonDocument>($"/api/v1/items/{item.Id}");
+        Assert.Equal(reviewedName, inventory!.RootElement.GetProperty("name").GetString());
+        Assert.Equal(reviewedDescription, inventory.RootElement.GetProperty("description").GetString());
+        var original = await assertContext.AnalysisDetections.SingleAsync(
+            row => row.AnalysisId == analysisId);
+        Assert.Equal(chineseName, original.Name);
+        Assert.Equal(chineseDescription, original.Description);
     }
 
     [Fact]
@@ -145,7 +323,10 @@ public sealed class AzureOpenAiAnalysisProviderTests
     {
         var result = await AnalyzeBoundingBoxAsync(new
         {
-            x, y, width, height
+            x,
+            y,
+            width,
+            height
         });
 
         var box = Assert.Single(result.Items).BoundingBox;
@@ -169,11 +350,14 @@ public sealed class AzureOpenAiAnalysisProviderTests
     {
         var result = await AnalyzeBoundingBoxAsync(new
         {
-            x, y, width, height
+            x,
+            y,
+            width,
+            height
         });
 
         var item = Assert.Single(result.Items);
-        Assert.Equal("USB-C cable", item.Name);
+        Assert.Equal("USB-C \u6570\u636e\u7ebf", item.Name);
         Assert.Null(item.BoundingBox);
         Assert.Contains("invalid bounding box", Assert.Single(result.Warnings));
     }
@@ -253,7 +437,7 @@ public sealed class AzureOpenAiAnalysisProviderTests
             Guid.Parse("20000000-0000-0000-0000-000000000001"),
             "photos/test",
             "image/png",
-            "2026-10-01.feasibility-1",
+            "2026-12-08.zh-1",
             "item-organizer.analysis-result.v1",
             "gpt-5.4-mini",
             [
@@ -266,20 +450,21 @@ public sealed class AzureOpenAiAnalysisProviderTests
             ]);
     }
 
-    private static string CreateResponsePayload()
+    private static string CreateResponsePayload(AnalysisProviderRequest? request = null)
     {
+        request ??= CreateRequest();
         var output = JsonSerializer.Serialize(new
         {
-            schemaVersion = "item-organizer.analysis-result.v1",
-            photoId = "20000000-0000-0000-0000-000000000001",
-            promptVersion = "2026-10-01.feasibility-1",
-            model = "gpt-5.4-mini",
+            schemaVersion = request.SchemaVersion,
+            photoId = request.PhotoId,
+            promptVersion = request.PromptVersion,
+            model = request.Model,
             items = new[]
             {
                 new
                 {
-                    name = "USB-C cable",
-                    description = "Black braided cable",
+                    name = "USB-C \u6570\u636e\u7ebf",
+                    description = "\u9ed1\u8272\u7f16\u7ec7 USB-C \u6570\u636e\u7ebf",
                     category = "Electronics",
                     quantity = 1,
                     confidence = 0.93m,

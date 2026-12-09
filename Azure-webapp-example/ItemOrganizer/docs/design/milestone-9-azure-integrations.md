@@ -5,13 +5,13 @@
 ## Scope
 
 Integrate Entra authentication, managed Azure resource access and
-privacy-preserving telemetry. Vision and embedding provider configuration
-comes from the corresponding provider/search designs.
+privacy-preserving telemetry. Vision provider configuration comes from
+Milestone 8; embedding integration is deferred to Milestone 11.
 
 ## Requirements
 
 - Entra ID tokens with each approved scope produce the documented allow/deny behavior.
-- The deployed API accesses Azure Database for PostgreSQL Flexible Server, private Blob Storage, and configured Azure OpenAI vision and embedding deployments through managed identity or the approved secret mechanism; no credentials are present in source or ordinary configuration.
+- The deployed API accesses Azure Database for PostgreSQL Flexible Server, private Blob Storage, and the configured Azure OpenAI vision deployment through managed identity or the approved secret mechanism; no credentials are present in source or ordinary configuration. Embedding deployment access is added in Milestone 11.
 - Live integration tests are explicitly invoked, isolated from the default local test run, and clean up their test data.
 - Application Insights and Log Analytics capture correlation IDs, dependency failures, analysis failures, throttling, latency, and authorization failures without recording photo content or secrets.
 - Readiness and liveness checks, alerts, retention settings, rate limits, and upload limits are verified in a non-production environment.

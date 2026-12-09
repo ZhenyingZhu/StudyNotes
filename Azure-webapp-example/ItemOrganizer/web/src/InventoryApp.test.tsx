@@ -407,6 +407,36 @@ test('corrects and confirms a detection before inventory creation', async () => 
   )
 })
 
+test('preserves Chinese item names and descriptions during review', async () => {
+  const user = userEvent.setup()
+  const api = createApi()
+  const name = 'USB-C \u6570\u636e\u7ebf'
+  const description = '\u9ed1\u8272\u7f16\u7ec7 USB-C \u6570\u636e\u7ebf'
+  vi.mocked(api.startAnalysis).mockResolvedValue({
+    ...completedAnalysis,
+    detections: [{ ...completedAnalysis.detections[0], name, description }],
+  })
+  render(<InventoryApp api={api} />)
+
+  await screen.findByRole('heading', { name: 'Office' })
+  await user.upload(
+    screen.getByLabelText('Photo'),
+    new File(['image'], 'inventory.png', { type: 'image/png' }),
+  )
+  await user.click(screen.getByRole('button', { name: 'Upload and analyze' }))
+
+  expect(await screen.findByDisplayValue(name)).toBeInTheDocument()
+  expect(screen.getByDisplayValue(description)).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Confirm inventory' }))
+
+  await waitFor(() =>
+    expect(api.confirmAnalysis).toHaveBeenCalledWith(
+      'analysis-1',
+      [expect.objectContaining({ name, description })],
+    ),
+  )
+})
+
 test('edits a reviewed bounding box before confirmation', async () => {
   const user = userEvent.setup()
   const api = createApi()

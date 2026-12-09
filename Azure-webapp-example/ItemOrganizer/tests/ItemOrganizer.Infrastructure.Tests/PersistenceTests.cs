@@ -166,6 +166,31 @@ public sealed class PersistenceTests(PostgreSqlFixture fixture)
     }
 
     [Fact]
+    public async Task CompletedAnalysis_PreservesChineseItemText()
+    {
+        var setup = await CreateRunningAnalysisAsync();
+        const string name = "USB-C \u6570\u636e\u7ebf";
+        const string description = "\u9ed1\u8272\u7f16\u7ec7 USB-C \u6570\u636e\u7ebf";
+        await using (var dbContext = fixture.CreateContext())
+        {
+            var persistence = new AnalysisResultPersistence(dbContext);
+            await persistence.PersistCompletedAnalysisAsync(
+                setup.AnalysisId,
+                [new(name, description, "Electronics", 1, 0.95m, null)],
+                [],
+                Now.AddMinutes(2));
+        }
+
+        await using var assertContext = fixture.CreateContext();
+        var detection = await assertContext.AnalysisDetections.SingleAsync(
+            candidate => candidate.AnalysisId == setup.AnalysisId);
+        Assert.Equal(name, detection.Name);
+        Assert.Equal(description, detection.Description);
+        Assert.False(await assertContext.Items.AnyAsync(
+            item => item.AnalysisId == setup.AnalysisId));
+    }
+
+    [Fact]
     public async Task FailedResultPersistence_RollsBackAnalysisAndItems()
     {
         var setup = await CreateRunningAnalysisAsync();

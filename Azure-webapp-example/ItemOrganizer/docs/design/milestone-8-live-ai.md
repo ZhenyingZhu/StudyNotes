@@ -6,14 +6,16 @@
 
 Provide live vision-based item identification through Azure OpenAI while
 preserving the asynchronous review workflow. The provider returns candidate
-detections, not canonical inventory or confirmed assignments.
+detections with Chinese item names and descriptions, not canonical inventory
+or confirmed assignments.
 
 A measured recognition/localization feasibility benchmark is outside this
 milestone's required release gate. No labeled benchmark dataset, numeric
 recognition thresholds, dedicated object-detector comparison or stakeholder
 go/no-go benchmark approval is required. This does not remove provider safety,
 privacy, explicit review or other milestones' acceptance criteria. Embedding
-search has its own evaluation gate in Milestone 8A.
+search has its own evaluation gate in Milestone 11. The feasibility waiver
+does not waive the Chinese-output requirements below.
 
 ## Provider selection and inputs
 
@@ -30,9 +32,23 @@ development key from an approved secret source. No provider key is committed.
 ## Output contract
 
 Require schema version, photo ID, prompt version, model, items and warnings.
-Each item requires name, quantity and confidence; nullable description,
-category, container suggestion/reason and bounding box properties are present
-with `null` when unavailable.
+Each item requires a non-empty Chinese name and description, quantity and
+confidence. Category, container suggestion/reason and bounding box properties
+are nullable and present with `null` when unavailable.
+
+Instruct the live provider to identify and describe items in Chinese regardless
+of the language visible in the photo. Preserve brand names, model numbers and
+other identifying text where useful. Descriptions must reflect visible evidence
+and uncertainty rather than inventing details. Keep API property names and
+schema identifiers unchanged. Preserve the generated Chinese text in review
+drafts and, after explicit confirmation, inventory; users may still edit these
+fields in any language. Do not translate existing inventory automatically.
+
+Reject missing, blank, overlong or Han-character-free names/descriptions as
+`AI_OUTPUT_INVALID` before draft persistence; do not silently translate or
+substitute fallback text. Character checks are a structural guard, not a
+language classifier or a recognition-quality benchmark. Record Chinese-output
+prompt revisions separately from earlier prompts.
 
 Validate required fields and version/photo metadata before draft persistence.
 Store application build, schema, prompt and model versions on the analysis.
@@ -66,4 +82,9 @@ Test valid/invalid structured output, nullable/invalid geometry, private-photo
 access, version tracking, safe failure classes, cancellation and absence of
 partial drafts or inventory. Default local tests make no live Azure calls.
 Explicit live tests validate the configured deployment and authentication
-without implying measured recognition quality.
+without implying measured recognition quality. Verify that live detections
+provide non-empty Chinese names and descriptions, including photos with
+non-Chinese labels, while retaining useful brand/model identifiers. Add
+deterministic coverage for the Chinese-output prompt/schema contract and for
+preserving Chinese text through draft persistence, review and confirmation.
+These checks do not reinstate the waived recognition benchmark.

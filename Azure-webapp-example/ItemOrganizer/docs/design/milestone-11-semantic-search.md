@@ -1,4 +1,4 @@
-# Milestone 8A - Hybrid semantic inventory search
+# Milestone 11 - Hybrid semantic inventory search
 
 [High-level plan](../../PLAN.md) | [API contract](api-contract.md)
 
@@ -10,9 +10,10 @@ even when that exact phrase is absent from its name and description. Search
 retrieves real inventory records; it does not generate answers or invent items.
 
 ## Dependencies and scope
- Complete the search gate before Milestone 9 and include its infrastructure
- and release requirements in Milestone 10. Photo-recognition benchmarking
- is not a dependency. Initial scope is
+Schedule semantic search after Milestones 9 and 10; it is not a prerequisite
+for their Azure integration or production-readiness gates. Extend the delivered
+infrastructure and release pipeline with search-specific requirements in this
+milestone. Photo-recognition benchmarking is not a dependency. Initial scope is
 text-to-item search, not image similarity, conversational search, or automatic
 container assignment.
 
@@ -89,6 +90,11 @@ container assignment.
   Report limitations rather than assuming embeddings handle every case.
 
 ## Acceptance criteria
+
+Extend the Milestone 10 infrastructure and release pipeline to provision the
+approved vector extension and embedding configuration. Rehearse resumable
+backfill/reindex and feature-flag rollback to keyword search without deleting
+canonical inventory or resetting the database.
 
 Before tuning, approve numeric targets for Recall@10,
 NDCG@10, exact-name top-result accuracy, no-match behavior, p95 search latency,

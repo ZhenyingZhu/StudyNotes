@@ -233,6 +233,35 @@ October 7, 2026.**
 
 ## Milestone 8 - Feasibility waiver and live provider records
 
+### December 8, 2026 - Chinese-output completion
+
+**Status:** Milestone 8's live-provider and Chinese-output acceptance criteria
+passed in the existing Docker workspace. The recognition/localization benchmark
+remains waived, not measured or validated. This does not complete the reopened
+environment or other milestone gates.
+
+- The live provider requests Chinese names and non-empty Chinese descriptions,
+  retains useful brand/model identifiers, and rejects missing, blank,
+  overlong or Han-character-free item text with safe invalid-output failure.
+  The prompt version is `2026-12-08.zh-1`.
+- Generated Chinese text survives draft persistence, review and confirmation.
+  Original predictions remain immutable; manual entry, user corrections and
+  deterministic mock output remain unrestricted by language. No existing
+  inventory is automatically translated.
+- Backend validation passed: 10 domain tests, 71 API tests and 9
+  PostgreSQL/Azurite integration tests. The paid live test was skipped in the
+  default run and then explicitly invoked against an existing
+  `gpt-5.4-mini` deployment using the workspace Azure identity; it passed.
+  The synthetic English-labeled box produced Chinese item text and retained
+  a visible brand/model identifier. Initial fixture validation exposed
+  unresolved Skia font-family lookup; direct font-file loading fixed the
+  fixture before the passing live run.
+- The 14 inventory frontend tests, including Chinese review/confirmation,
+  and the TypeScript/Vite production build passed. Existing dependency
+  vulnerability warnings remain outside this milestone's changes.
+- Validation reused existing restored dependencies; no successful fresh
+  private-feed restore or complete environment lifecycle acceptance is implied.
+
 **Status (October 26, 2026):** The remaining feasibility work is **not needed**
 by user direction. The gate is waived, not passed or validated, and no longer
 blocks Milestone 8A, Milestone 9, or production-infrastructure work.
@@ -259,3 +288,7 @@ milestone as waived rather than complete through measured validation.
 
 **Status:** Planned on October 25, 2026; no embedding deployment, vector
 extension, indexing pipeline, or semantic search endpoint is implemented.
+
+**December 8, 2026 revision:** Renumbered to Milestone 11 and deferred until
+after Milestones 9 and 10. Its infrastructure and release requirements move
+with it; it does not block their completion.

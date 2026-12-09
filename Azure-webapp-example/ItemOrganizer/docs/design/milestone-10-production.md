@@ -12,9 +12,8 @@ Provision and release the approved system safely and repeatably.
 - CI restores, lints, builds, tests, validates OpenAPI and Bicep, and publishes versioned artifacts.
 - Workload identity federation deploys without long-lived deployment secrets.
 - Database migrations run as a controlled release step and are backward-compatible with the deployment sequence.
-- Search deployment provisions the approved PostgreSQL vector extension and
-  embedding configuration, runs resumable backfill/reindex work, and verifies
-  feature-flag rollback to keyword search without losing inventory records.
+- Release the existing keyword search; vector extensions, embeddings and
+  semantic-search rollout/rollback are deferred to Milestone 11.
 - The API passes staging health, contract, dependency, upload, authorization, and smoke tests before promotion.
 - The frontend is deployed with environment-specific API and Entra settings and passes Playwright smoke tests.
 - Rollback, failed migration, failed slot swap, dependency outage, and graceful shutdown procedures are tested and documented.
@@ -42,14 +41,6 @@ The release pipeline uses GitHub Actions with workload identity federation:
 The production API uses App Service's managed .NET runtime. Custom API-container deployment is outside this milestone's scope and requires a separate runtime/release design. Workspace SDKs and development services are never deployed as production artifacts.
 
 App Service uses `/api/v1/health/ready` for health checks and enables Always On. Monitoring and alerts cover HTTP failures and latency, dependency health, failed analyses, and Azure OpenAI throttling. Production Swagger access, data retention, SQL backup validation, rate limits, and upload limits are release prerequisites.
-
-## Search rollout and rollback
-
-Provision the selected PostgreSQL extension and embedding configuration with
-the search release. Run versioned, resumable indexing/backfill and validate
-the same model/document space used by queries. Keep keyword search available
-through a feature flag; rollback disables smart search without deleting
-canonical inventory or requiring a database reset.
 
 ## Promotion and recovery
 

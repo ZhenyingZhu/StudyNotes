@@ -86,6 +86,12 @@ Analysis states are `queued`, `running`, `completed`, `failed`, and `cancelled`.
 
 During review, the user may correct a draft's name, description, category, quantity, and container; reject false positives; and leave valid items unassigned. `POST /api/v1/analyses/{analysisId}/confirm` accepts the complete review decision. In one transaction it creates inventory items and assignments only for accepted drafts, records rejected drafts without creating items, and marks the analysis review complete. Confirmation is idempotent and cannot partially promote a review. If analysis or confirmation fails, no unconfirmed detection appears in inventory.
 
+Milestone 8 requires the live AI provider to generate non-empty item names and
+descriptions in Chinese, preserving useful brand/model identifiers. Review and
+confirmation preserve that text unless the user edits it. Manual entry and
+user corrections remain unrestricted by language; existing inventory is not
+automatically translated. API property names remain unchanged.
+
 Each AI detection may also include a proposed normalized bounding box:
 
 ```json
@@ -114,7 +120,7 @@ Bounding boxes are AI proposals rather than authoritative geometry. The review U
 | `PUT` | `/api/v1/items/{itemId}/container` | Assign or move an item to a container |
 | `DELETE` | `/api/v1/items/{itemId}/container` | Mark an item as unassigned |
 
-**Hybrid search contract (Milestone 8A):**
+**Hybrid search contract (Milestone 11):**
 
 - Preserve `GET /api/v1/items?search=...` and container item listing as the
   existing case-insensitive name/description substring search, including their

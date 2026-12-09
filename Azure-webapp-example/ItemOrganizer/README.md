@@ -25,7 +25,9 @@ to find its recorded container and location.
 AI suggestions are not guaranteed accurate and never become inventory items
 automatically. The default development setup uses **mock detections**, not
 actual photo recognition. Use live Azure OpenAI analysis to identify real
-objects.
+objects with Chinese item names and descriptions. Useful brand/model identifiers
+are retained. Review and edit the suggestions in any language before confirmation;
+existing inventory is not automatically translated.
 
 ## Quick start: try the workflow with mock analysis
 

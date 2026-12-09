@@ -357,6 +357,27 @@ For Windows script regressions, run:
 pwsh -NoProfile -File .\tests\Scripts\wsl-dispatch.Tests.ps1
 ```
 
+The live Chinese-output test is skipped by default. To invoke it explicitly,
+use an existing authorized non-production vision deployment and an authenticated
+workspace Azure session (or an approved runtime secret for
+`AzureOpenAI__ApiKey`). This sends only a generated English-labeled box image
+to Azure and incurs usage charges; it does not provision resources or log
+provider output. The fixture loads the workspace's DejaVu Sans font directly.
+
+```bash
+docker compose exec -T \
+  -e ITEMORGANIZER_LIVE_AI_TESTS=1 \
+  -e AzureOpenAI__Endpoint=https://YOUR-RESOURCE.openai.azure.com/ \
+  -e Analysis__Model=YOUR-VISION-DEPLOYMENT \
+  workspace dotnet test tests/ItemOrganizer.Api.Tests/ItemOrganizer.Api.Tests.csproj \
+  --no-restore --filter Category=LiveAzure
+```
+
+Default tests verify the Chinese prompt/schema, rejection of missing or
+non-Chinese output, PostgreSQL text persistence, review/confirmation round-trip,
+and unrestricted user corrections. The live test checks Chinese output and
+retention of a visible brand/model identifier, not measured recognition quality.
+
 Run Docker commands on Windows through the same selected Ubuntu distribution,
 for example `wsl --distribution Ubuntu-24.04 --cd "$($PWD.Path)" --exec docker compose ps`.
 

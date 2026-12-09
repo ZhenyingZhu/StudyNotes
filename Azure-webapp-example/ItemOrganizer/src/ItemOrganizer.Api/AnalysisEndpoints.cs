@@ -155,7 +155,7 @@ public static class AnalysisEndpoints
         var promptVersion = GetConfiguredValue(
             configuration,
             "Analysis:PromptVersion",
-            "2026-09-15.m1");
+            "2026-12-08.zh-1");
         var schemaVersion = GetConfiguredValue(
             configuration,
             "Analysis:SchemaVersion",
