@@ -10,7 +10,11 @@ public sealed class CorrelationIdMiddleware(RequestDelegate next)
         context.TraceIdentifier = IsValid(requestedId)
             ? requestedId!
             : Guid.NewGuid().ToString("N");
-        context.Response.Headers[HeaderName] = context.TraceIdentifier;
+        context.Response.OnStarting(() =>
+        {
+            context.Response.Headers[HeaderName] = context.TraceIdentifier;
+            return Task.CompletedTask;
+        });
 
         await next(context);
     }

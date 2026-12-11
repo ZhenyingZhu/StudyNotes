@@ -55,8 +55,11 @@ public sealed class OperationalTests(ApiFactory factory) : IClassFixture<ApiFact
         Assert.False(dependency.Success);
         var exported = JsonSerializer.Serialize(new
         {
-            request.Name, request.Properties,
-            dependency.Data, dependency.Target, dependency.ResultCode
+            request.Name,
+            request.Properties,
+            dependency.Data,
+            dependency.Target,
+            dependency.ResultCode
         });
         Assert.DoesNotContain("sensitive", exported, StringComparison.OrdinalIgnoreCase);
         Assert.Empty(channel.Items.OfType<ExceptionTelemetry>());

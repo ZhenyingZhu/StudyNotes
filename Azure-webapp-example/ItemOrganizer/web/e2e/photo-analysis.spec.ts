@@ -94,7 +94,10 @@ test('reviews geometry, confirms a crop, and displays it in inventory', async ({
   )
   await page.getByRole('button', { name: 'Confirm inventory' }).click()
   const payload = (await confirmation).postDataJSON()
-  expect(payload.detections[0].boundingBox).toEqual({
+  const accepted = payload.detections.find(
+    (detection: { accepted: boolean }) => detection.accepted,
+  )
+  expect(accepted.boundingBox).toEqual({
     x: expect.closeTo(reviewedBox.x, 5),
     y: expect.closeTo(reviewedBox.y, 5),
     width: expect.closeTo(reviewedBox.width, 5),

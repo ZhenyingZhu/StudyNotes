@@ -22,7 +22,6 @@ public sealed class OperationalTelemetry(TelemetryClient client)
         DependencyOperation operation,
         Func<Task<T>> action)
     {
-        using var activity = new Activity(operation.ToString()).Start();
         var started = DateTimeOffset.UtcNow;
         var timer = Stopwatch.StartNew();
         var code = "OK";
@@ -113,6 +112,12 @@ public sealed class OperationalTelemetry(TelemetryClient client)
         // Never export request URLs, headers, identities, bodies or exception messages.
         request.Properties["correlationId"] = context.TraceIdentifier;
         Correlate(request);
+        if (Activity.Current is { } activity)
+        {
+            request.Id = activity.SpanId.ToString();
+            request.Context.Operation.ParentId = activity.ParentSpanId == default
+                ? null : activity.ParentSpanId.ToString();
+        }
         client.TrackRequest(request);
         if (status is 401 or 403 or 429)
         {
@@ -174,8 +179,7 @@ public static class OperationalTelemetryRegistration
                 throw new InvalidOperationException(
                     "APPLICATIONINSIGHTS_CONNECTION_STRING is required when Telemetry:Enabled is true.");
             }
-            var settings = TelemetryConfiguration.CreateDefault();
-            settings.DisableTelemetry = !enabled;
+            var settings = new TelemetryConfiguration { DisableTelemetry = !enabled };
             if (enabled)
             {
                 settings.ConnectionString = connection;
@@ -183,7 +187,11 @@ public static class OperationalTelemetryRegistration
             return settings;
         });
         services.AddSingleton(provider =>
-            new TelemetryClient(provider.GetRequiredService<TelemetryConfiguration>()));
+        {
+            var client = new TelemetryClient(provider.GetRequiredService<TelemetryConfiguration>());
+            client.Context.Cloud.RoleName = "ItemOrganizer.Api";
+            return client;
+        });
         services.AddSingleton<OperationalTelemetry>();
         services.AddSingleton<DatabaseTelemetryInterceptor>();
         services.AddHostedService<TelemetryShutdown>();

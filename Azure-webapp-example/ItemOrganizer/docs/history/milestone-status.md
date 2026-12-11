@@ -292,3 +292,57 @@ extension, indexing pipeline, or semantic search endpoint is implemented.
 **December 8, 2026 revision:** Renumbered to Milestone 11 and deferred until
 after Milestones 9 and 10. Its infrastructure and release requirements move
 with it; it does not block their completion.
+
+## Milestone 9 - Azure integration implementation
+
+### December 10, 2026 - Local foundations
+
+**Status:** In progress, not complete. Local implementation and regression
+checks passed; a dedicated Azure deployment/identity setup and live
+integration/observability acceptance have not been performed.
+
+- Added explicit token-credential Blob and Queue endpoints, optional
+  user-assigned managed identity selection and renewable PostgreSQL Entra
+  passwords with verified TLS. Cloud reads issue short-lived read-only
+  user-delegation SAS URLs. Cloud containers and both queues must be
+  provisioned separately; local Azurite behavior remains supported.
+- Entra bearer validation uses tenant-specific v2.0 metadata, unmapped
+  delegated identity/scope claims and signature/audience/lifetime checks.
+  The SPA requests all three scopes, handles consent-required acquisition
+  and reports sign-in failures safely. Mock authentication remains
+  Development-only.
+- Added opt-in Application Insights export of fixed-name dependency/database
+  timing and status, route-template request telemetry, authorization/throttle
+  signals and worker analysis outcomes. Raw URLs, bodies, SQL, SAS and
+  exception/provider payloads are excluded. Application failure logging is
+  sanitized and correlation headers now survive exception-handler response
+  clearing.
+- Readiness probes PostgreSQL, Blob, Queue and, in live vision mode,
+  authenticated model-service reachability within a five-second budget.
+  Inference deployment validity remains a separate explicit live check.
+  Liveness stays dependency-free. Both upload routes share per-owner upload
+  rate limits; ordinary and anonymous request limits, `Retry-After`, and
+  HTTP/multipart size bounds are enforced.
+- Added an opt-in deployed-API Entra scope/owner test with a unique container
+  fixture and cleanup. It requires explicitly supplied scope-isolated tokens
+  and does not run in ordinary tests.
+
+**Validation:** Configured-source NuGet restore succeeded. The solution build
+passed with zero warnings/errors; 10 domain, 98 API and 9 PostgreSQL/Azurite
+tests passed, including signed local JWT allow/deny, simulated delegation-key
+access, renewable password scope, safe telemetry, throttling and dependency
+failure behavior. Both live Azure suites were skipped intentionally. All
+21 frontend tests, TypeScript/Vite build, C# formatting/analyzers and three
+Chromium workflows passed. Browser validation used a dedicated temporary
+database, Blob container and queues; test resources were removed. The browser
+geometry assertion was corrected to find the accepted detection rather than
+assume randomized detection IDs sort the cable first. The backend dependency
+audit reported no known vulnerabilities.
+
+**Remaining acceptance:** Approve a dedicated non-production Azure target;
+configure Entra registrations/consent and runtime/database identities/RBAC;
+validate real tokens, PostgreSQL access and renewal, private photos/crops,
+both queues and live vision; verify workspace-backed telemetry delivery and
+privacy, outages, retention and limits; approve/configure alert thresholds,
+action groups and retention, then demonstrate alert firing and recovery.
+No Azure resources, permissions or alert rules were provisioned in this step.

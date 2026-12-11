@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Azure;
 using Azure.Storage.Queues;
 using Azure.Storage.Queues.Models;
@@ -738,6 +739,7 @@ public sealed class AnalysisPipelineWorker(
                     continue;
                 }
 
+                using var activity = new Activity("analysis-worker").Start();
                 AnalysisProcessingResult result;
                 using (var scope = scopeFactory.CreateScope())
                 {
