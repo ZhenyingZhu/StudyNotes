@@ -117,9 +117,8 @@ public sealed class ItemCropService(
             catch (RequestFailedException exception)
             {
                 logger.LogError(
-                    exception,
-                    "Compensating deletion failed for item crop {ItemId}.",
-                    crop.ItemId);
+                    "Compensating deletion failed for item crop {ItemId} ({FailureType}).",
+                    crop.ItemId, exception.GetType().Name);
             }
         }
     }

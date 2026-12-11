@@ -1,17 +1,19 @@
+import { InteractionRequiredAuthError } from '@azure/msal-browser'
 import { useIsAuthenticated, useMsal } from '@azure/msal-react'
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { HttpInventoryApi } from './api'
 import { InventoryApp } from './InventoryApp'
 
 export function AuthenticatedApp({
   apiBaseUrl,
-  scope,
+  scopes,
 }: {
   apiBaseUrl: string
-  scope: string
+  scopes: string[]
 }) {
   const { instance, accounts } = useMsal()
   const isAuthenticated = useIsAuthenticated()
+  const [signInError, setSignInError] = useState(false)
   const api = useMemo(
     () =>
       new HttpInventoryApi(apiBaseUrl, async () => {
@@ -19,13 +21,16 @@ export function AuthenticatedApp({
         if (!account) {
           throw new Error('Sign in before accessing inventory.')
         }
-        const result = await instance.acquireTokenSilent({
-          account,
-          scopes: [scope],
-        })
+        let result
+        try {
+          result = await instance.acquireTokenSilent({ account, scopes })
+        } catch (error) {
+          if (!(error instanceof InteractionRequiredAuthError)) throw error
+          result = await instance.acquireTokenPopup({ account, scopes })
+        }
         return result.accessToken
       }),
-    [accounts, apiBaseUrl, instance, scope],
+    [accounts, apiBaseUrl, instance, scopes],
   )
 
   if (!isAuthenticated) {
@@ -34,8 +39,12 @@ export function AuthenticatedApp({
         <p className="eyebrow">ITEM ORGANIZER</p>
         <h1>Your inventory, clearly organized.</h1>
         <p>Sign in with your Microsoft Entra account to continue.</p>
+        {signInError && <p role="alert">Sign-in failed or was cancelled. Try again.</p>}
         <button
-          onClick={() => void instance.loginPopup({ scopes: [scope] })}
+          onClick={() => {
+            setSignInError(false)
+            void instance.loginPopup({ scopes }).catch(() => setSignInError(true))
+          }}
         >
           Sign in
         </button>

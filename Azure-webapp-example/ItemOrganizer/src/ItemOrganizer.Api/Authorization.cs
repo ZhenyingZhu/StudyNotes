@@ -2,6 +2,8 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Authorization.Policy;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.IdentityModel.Tokens;
 
 namespace ItemOrganizer.Api;
 
@@ -10,6 +12,60 @@ public static class AuthorizationPolicies
     public const string Read = "ItemOrganizer.Read";
     public const string Write = "ItemOrganizer.Write";
     public const string Analyze = "ItemOrganizer.Analyze";
+}
+
+public static class EntraAuthentication
+{
+    public static void Configure(JwtBearerOptions options, IConfiguration configuration)
+    {
+        var authority = configuration["Authentication:Authority"];
+        var audience = configuration["Authentication:Audience"];
+        if (!Guid.TryParse(configuration["Authentication:AllowedTenantId"], out var tenantId)
+            || tenantId == Guid.Empty
+            || string.IsNullOrWhiteSpace(audience)
+            || !Uri.TryCreate(authority, UriKind.Absolute, out var uri)
+            || uri.Scheme != Uri.UriSchemeHttps
+            || !string.IsNullOrEmpty(uri.UserInfo)
+            || !string.IsNullOrEmpty(uri.Query)
+            || !string.IsNullOrEmpty(uri.Fragment)
+            || !string.Equals(
+                uri.AbsolutePath.TrimEnd('/'),
+                $"/{tenantId:D}/v2.0",
+                StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException(
+                "Entra authentication requires Audience, AllowedTenantId, and a tenant-specific HTTPS v2.0 Authority.");
+        }
+
+        options.Authority = uri.ToString().TrimEnd('/');
+        options.Audience = audience;
+        options.MapInboundClaims = false;
+        options.IncludeErrorDetails = false;
+        options.RequireHttpsMetadata = true;
+        options.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidateIssuer = true,
+            ValidateAudience = true,
+            ValidateLifetime = true,
+            RequireSignedTokens = true,
+            RequireExpirationTime = true,
+            ClockSkew = TimeSpan.FromMinutes(1)
+        };
+        options.Events = new JwtBearerEvents
+        {
+            OnTokenValidated = context =>
+            {
+                if (!Guid.TryParse(context.Principal?.FindFirstValue("tid"), out var tenant)
+                    || tenant != tenantId
+                    || !Guid.TryParse(context.Principal?.FindFirstValue("oid"), out var owner)
+                    || owner == Guid.Empty)
+                {
+                    context.Fail("The delegated identity is not valid for this application.");
+                }
+                return Task.CompletedTask;
+            }
+        };
+    }
 }
 
 public sealed record CurrentUser(Guid TenantId, Guid OwnerObjectId);
@@ -55,7 +111,8 @@ public sealed class ScopeAccessHandler(IConfiguration configuration)
         var ownerValue = context.User.FindFirstValue("oid");
         var scopeValue = context.User.FindFirstValue("scp");
         if (Guid.TryParse(tenantValue, out var tenantId)
-            && Guid.TryParse(ownerValue, out _)
+            && Guid.TryParse(ownerValue, out var ownerId)
+            && ownerId != Guid.Empty
             && tenantId == allowedTenantId
             && scopeValue?.Split(
                 ' ',

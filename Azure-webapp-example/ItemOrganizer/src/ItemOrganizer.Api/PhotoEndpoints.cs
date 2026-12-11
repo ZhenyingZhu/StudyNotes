@@ -71,18 +71,16 @@ public static class PhotoEndpoints
         catch (FileNotFoundException exception)
         {
             loggerFactory.CreateLogger("Photos.Content").LogWarning(
-                exception,
-                "Photo blob was not found. Correlation ID: {CorrelationId}",
-                context.TraceIdentifier);
+                "Photo blob was not found ({FailureType}). Correlation ID: {CorrelationId}",
+                exception.GetType().Name, context.TraceIdentifier);
             return DependencyUnavailable(context);
         }
         catch (Exception exception) when (
             exception is RequestFailedException or InvalidOperationException)
         {
             loggerFactory.CreateLogger("Photos.Content").LogError(
-                exception,
-                "Photo read access failed. Correlation ID: {CorrelationId}",
-                context.TraceIdentifier);
+                "Photo read access failed ({FailureType}). Correlation ID: {CorrelationId}",
+                exception.GetType().Name, context.TraceIdentifier);
             return DependencyUnavailable(context);
         }
     }
@@ -293,9 +291,8 @@ public static class PhotoEndpoints
                 context.TraceIdentifier,
                 cancellationToken);
             loggerFactory.CreateLogger("Photos.Upload").LogError(
-                exception,
-                "Photo metadata persistence failed. Correlation ID: {CorrelationId}",
-                context.TraceIdentifier);
+                "Photo metadata persistence failed ({FailureType}). Correlation ID: {CorrelationId}",
+                exception.GetType().Name, context.TraceIdentifier);
             if (!string.IsNullOrEmpty(idempotencyKey))
             {
                 dbContext.ChangeTracker.Clear();
@@ -317,9 +314,8 @@ public static class PhotoEndpoints
         catch (RequestFailedException exception)
         {
             loggerFactory.CreateLogger("Photos.Upload").LogError(
-                exception,
-                "Photo blob upload failed. Correlation ID: {CorrelationId}",
-                context.TraceIdentifier);
+                "Photo blob upload failed ({FailureType}). Correlation ID: {CorrelationId}",
+                exception.GetType().Name, context.TraceIdentifier);
             return PhotoUploadOutcome.Failed(
                 DependencyUnavailable(context));
         }
@@ -452,9 +448,8 @@ public static class PhotoEndpoints
         catch (RequestFailedException exception)
         {
             loggerFactory.CreateLogger("Photos.Delete").LogError(
-                exception,
-                "Photo blob deletion failed and remains pending. Correlation ID: {CorrelationId}",
-                context.TraceIdentifier);
+                "Photo blob deletion failed and remains pending ({FailureType}). Correlation ID: {CorrelationId}",
+                exception.GetType().Name, context.TraceIdentifier);
             return DependencyUnavailable(context);
         }
     }
@@ -577,9 +572,8 @@ public static class PhotoEndpoints
         catch (RequestFailedException exception)
         {
             loggerFactory.CreateLogger("Photos.Upload").LogError(
-                exception,
-                "Failed to clean up an uncommitted photo blob. Correlation ID: {CorrelationId}",
-                correlationId);
+                "Failed to clean up an uncommitted photo blob ({FailureType}). Correlation ID: {CorrelationId}",
+                exception.GetType().Name, correlationId);
         }
     }
 

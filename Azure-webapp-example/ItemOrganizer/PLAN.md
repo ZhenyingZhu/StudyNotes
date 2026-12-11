@@ -44,11 +44,17 @@ regressions. Runtime testing exposed WSL idle shutdown, root-owned SDK/cache
 directories and stale Linux ownership metadata on generated build outputs.
 The ownership fixes allowed restore to reach private-feed authentication.
 
-Private NuGet restore is **blocked by rejected Microsoft sign-in**. The exact
-account/application/policy restriction is not established. This is separate
-from Linux runtime problems; changing operating systems does not guarantee
-feed access. Fresh application restores and full environment lifecycle acceptance
-remain pending. Milestone 8 validation used existing workspace dependencies.
+The November 29 private-feed restore was blocked by rejected Microsoft sign-in;
+the original account/application/policy cause remains undiagnosed. Subsequent
+restores using the environment's configured sources pass, including the
+Milestone 9 dependency update. This does not establish access to every private
+feed or complete the outstanding environment lifecycle acceptance.
+
+Milestone 9 implementation is in progress: renewable PostgreSQL Entra access,
+identity-based Blob/Queue clients, delegation read URLs, signed-token validation,
+all frontend scopes, safe operational telemetry, dependency readiness and
+per-caller limits are implemented. Dedicated Azure identity/resource, telemetry
+delivery and alert acceptance remain open.
 
 Native Windows tools are available for the application stack, but that
 alternative has not been implemented or validated. It would require a
@@ -65,7 +71,7 @@ and validation evidence live in `docs/history`, not in the designs.
 | Milestone | Outcome | Status | Detailed plan |
 |---|---|---|---|
 | 0 | Product, ownership and safety decisions | Approved and complete | [Product decisions](docs/design/milestone-0-decisions.md) |
-| 1 | Reproducible development environment | Windows host approach under review; private-feed restore blocked | [Environment](docs/design/milestone-1-environment.md) |
+| 1 | Reproducible development environment | Windows host approach under review; full lifecycle acceptance pending | [Environment](docs/design/milestone-1-environment.md) |
 | 2 | Domain model and persistence | Historically verified; reopened persistence scope | [Persistence](docs/design/milestone-2-persistence.md) |
 | 3 | Read API and authorization | Implemented and verified | [Read API](docs/design/milestone-3-read-api.md) |
 | 4 | Manual inventory and assignments | Complete and verified | [Inventory](docs/design/milestone-4-inventory.md) |
@@ -73,7 +79,7 @@ and validation evidence live in `docs/history`, not in the designs.
 | 6 | Deterministic asynchronous analysis | Reopened for revised structured-output/bounding-box gate | [Analysis pipeline](docs/design/milestone-6-analysis-pipeline.md) |
 | 7 | Explicit review and private crops | Complete, including reopened scope; October 7 validation | [Review workflow](docs/design/milestone-7-review.md) |
 | 8 | Live AI identification with Chinese item names and descriptions | Complete and verified; recognition benchmark remains waived | [Live AI](docs/design/milestone-8-live-ai.md) |
-| 9 | Remaining Azure integrations and observability | Planned | [Azure integrations](docs/design/milestone-9-azure-integrations.md) |
+| 9 | Remaining Azure integrations and observability | In progress; local foundations verified, live Azure acceptance pending | [Azure integrations](docs/design/milestone-9-azure-integrations.md) |
 | 10 | Infrastructure, CI/CD and production readiness | Planned | [Production](docs/design/milestone-10-production.md) |
 | 11 | Hybrid semantic inventory search | Planned; not implemented | [Semantic search](docs/design/milestone-11-semantic-search.md) |
 

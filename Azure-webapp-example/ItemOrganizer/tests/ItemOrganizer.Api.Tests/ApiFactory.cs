@@ -13,9 +13,6 @@ namespace ItemOrganizer.Api.Tests;
 
 public sealed class ApiFactory : WebApplicationFactory<Program>
 {
-    private readonly string _databaseName =
-        $"item-organizer-api-{Guid.NewGuid():N}";
-
     public static readonly Guid TenantId =
         Guid.Parse("10000000-0000-0000-0000-000000000001");
     public static readonly Guid OwnerId =
@@ -33,6 +30,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
+        var databaseName = $"item-organizer-api-{Guid.NewGuid():N}";
         builder.UseEnvironment("Testing");
         builder.UseSetting(
             "ITEMORGANIZER_DATABASE_CONNECTION",
@@ -42,7 +40,11 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
             "UseDevelopmentStorage=true");
         builder.UseSetting("PhotoStorage:CleanupEnabled", "false");
         builder.UseSetting("Analysis:WorkerEnabled", "false");
+        builder.UseSetting("RateLimits:RequestsPerMinute", "10000");
+        builder.UseSetting("RateLimits:UploadsPerMinute", "10000");
         builder.UseSetting("Authentication:AllowedTenantId", TenantId.ToString());
+        builder.UseSetting("Authentication:Authority", $"https://login.microsoftonline.com/{TenantId}/v2.0");
+        builder.UseSetting("Authentication:Audience", "api://item-organizer-tests");
         builder.ConfigureServices(services =>
         {
             services.RemoveAll<DbContextOptions<ItemOrganizerDbContext>>();
@@ -50,9 +52,11 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
                 IDbContextOptionsConfiguration<ItemOrganizerDbContext>>();
             services.RemoveAll<ItemOrganizerDbContext>();
             services.AddDbContext<ItemOrganizerDbContext>(options =>
-                options.UseInMemoryDatabase(_databaseName));
+                options.UseInMemoryDatabase(databaseName));
             services.RemoveAll<IPhotoStorage>();
             services.AddSingleton<IPhotoStorage>(PhotoStorage);
+            services.RemoveAll<IDependencyReadiness>();
+            services.AddSingleton<IDependencyReadiness, ReadyDependencies>();
 
             services.AddAuthentication(options =>
                 {
@@ -70,6 +74,12 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
             Seed(scope.ServiceProvider.GetRequiredService<ItemOrganizerDbContext>());
             SeedSourcePhoto();
         });
+    }
+
+    private sealed class ReadyDependencies : IDependencyReadiness
+    {
+        public Task<bool> IsReadyAsync(CancellationToken cancellationToken) =>
+            Task.FromResult(true);
     }
 
     private void SeedSourcePhoto()

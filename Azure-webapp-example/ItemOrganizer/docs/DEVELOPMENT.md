@@ -399,6 +399,91 @@ Docker/Azure and do not establish native Ubuntu/WSL end-to-end validation.
 
 ## Configuration
 
+### Milestone 9 cloud runtime
+
+Local mock authentication, shared-key Azurite and password-based local
+PostgreSQL remain supported. Cloud configuration is explicit; the launcher
+does not provision an Entra application, assign roles or create Azure services.
+Use approved runtime settings/secret injection, not checked-in credentials.
+
+| Runtime setting | Cloud value or behavior |
+|---|---|
+| `Authentication__Authority` | `https://login.microsoftonline.com/TENANT-GUID/v2.0` |
+| `Authentication__Audience` | API audience for issued v2.0 access tokens |
+| `Authentication__AllowedTenantId` | Same tenant GUID |
+| `DevelopmentAuthentication__Enabled` | `false`; mock authentication is Development-only |
+| `Database__UseManagedIdentity` | `true` for runtime Entra database access |
+| `ITEMORGANIZER_DATABASE_CONNECTION` | Host/database/Entra username and `SSL Mode=VerifyFull`; no password/passfile in identity mode |
+| `AzureResources__ManagedIdentityClientId` | Optional user-assigned identity client ID |
+| `PhotoStorage__ServiceUri` | `https://ACCOUNT.blob.core.windows.net/` |
+| `Analysis__QueueServiceUri` | `https://ACCOUNT.queue.core.windows.net/` |
+| `PhotoStorage__ContainerName` | Existing private photo container; default `photos` |
+| `Analysis__QueueName`, `Analysis__DeadLetterQueueName` | Existing queues; default names unchanged |
+| `Analysis__Provider`, `Analysis__Model`, `AzureOpenAI__Endpoint` | Explicit live vision settings from Milestone 8 |
+| `Telemetry__Enabled` | `true` to export the safe telemetry allowlist |
+| `APPLICATIONINSIGHTS_CONNECTION_STRING` | Workspace-backed Application Insights destination |
+| `RateLimits__RequestsPerMinute`, `RateLimits__UploadsPerMinute` | Positive per-process limits; defaults 120 and 10 |
+
+Managed Blob/Queue endpoints take precedence over the local storage connection;
+configure both endpoints to avoid accidentally leaving one dependency on the
+local connection. Identity failures are surfaced, not retried with shared keys.
+Cloud containers/queues must already exist. Managed photo reads require user
+delegation key permission at storage-account scope as well as blob data access.
+See the [identity and resource design](design/milestone-9-azure-integrations.md)
+for least-privilege roles and database grants. The database migration executable
+still consumes its separately authorized connection string; runtime token
+refresh does not grant schema-management access to that executable.
+
+For Entra browser use, set `VITE_DEVELOPMENT_AUTHENTICATION=false`,
+`VITE_ENTRA_CLIENT_ID`, `VITE_ENTRA_TENANT_ID` and space-separated
+`VITE_API_SCOPES` containing the API's full Read, Write and Analyze scope URIs.
+Register the SPA redirect URI, expose/consent all three delegated scopes, and
+configure the API registration to issue v2.0 access tokens. The singular
+`VITE_API_SCOPE` remains a compatibility fallback; a read-only scope does not
+grant write/analyze access.
+
+To run deployed Entra acceptance explicitly, inject
+`ITEMORGANIZER_LIVE_API_BASE_URL` (HTTPS API root) and delegated tokens through
+the approved environment secret mechanism:
+`ITEMORGANIZER_LIVE_READ_TOKEN`, `ITEMORGANIZER_LIVE_WRITE_TOKEN`,
+`ITEMORGANIZER_LIVE_ANALYZE_TOKEN`, `ITEMORGANIZER_LIVE_ALL_SCOPES_TOKEN` and
+`ITEMORGANIZER_LIVE_OTHER_OWNER_TOKEN`. Use scope-isolated tokens and a second
+owner in the approved tenant. Forward them into the workspace without printing
+or placing values in command history, then run:
+
+```bash
+ITEMORGANIZER_LIVE_AZURE_TESTS=1 dotnet test tests/ItemOrganizer.Api.Tests/ItemOrganizer.Api.Tests.csproj \
+  --no-restore --filter Category=LiveAzureIntegration
+```
+
+The suite creates one uniquely named container and deletes it in `finally`
+using its ETag. Default runs skip this suite and the separate paid vision suite.
+Successful local JWT/delegation tests do not establish live consent, managed
+identity/RBAC, Azure telemetry delivery, alert rules or retention acceptance.
+
+Operational telemetry deliberately excludes automatic request URLs, headers,
+SQL and exception payloads. Application Insights `requests` contain route
+templates; `dependencies` contain fixed operation names and safe result codes;
+`customEvents` include `AuthorizationDenied`, `RequestThrottled` and
+`AnalysisProcessing`. Use `operation_Id` for trace correlation and
+`customDimensions.correlationId` for HTTP/worker correlation. For example:
+
+```kusto
+dependencies
+| where timestamp > ago(15m) and success == false
+| summarize failures=count() by name, resultCode
+```
+
+Before accepting the milestone, approve and configure Azure alert thresholds,
+action groups and workspace retention for failed requests/dependencies,
+provider `429`, analysis retry/dead-letter events and sustained latency.
+Exercise failure and recovery in a dedicated non-production environment and
+inspect representative telemetry to verify no query/photo/provider content,
+SAS, token or SQL text is exported. Do not enable automatic App Service/agent
+instrumentation that bypasses this application allowlist without a separate
+privacy review. Edge limits are required for aggregate multi-replica quotas;
+the built-in limiter is per-process and does not trust forwarded IP headers.
+
 | Service | Purpose | Host address |
 |---|---|---|
 | `workspace` | Tools, API, frontend | API http://localhost:5000; frontend http://localhost:5173 |

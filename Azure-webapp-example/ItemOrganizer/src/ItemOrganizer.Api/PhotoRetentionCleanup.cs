@@ -35,9 +35,8 @@ public sealed class PhotoRetentionCleanup(
             catch (RequestFailedException exception)
             {
                 logger.LogError(
-                    exception,
-                    "Retention cleanup could not delete crop for item {ItemId}.",
-                    item.Id);
+                    "Retention cleanup could not delete crop for item {ItemId} ({FailureType}).",
+                    item.Id, exception.GetType().Name);
             }
         }
 
@@ -85,9 +84,8 @@ public sealed class PhotoRetentionCleanup(
             catch (RequestFailedException exception)
             {
                 logger.LogError(
-                    exception,
-                    "Retention cleanup could not delete photo {PhotoId}.",
-                    photo.Id);
+                    "Retention cleanup could not delete photo {PhotoId} ({FailureType}).",
+                    photo.Id, exception.GetType().Name);
             }
         }
     }
@@ -129,8 +127,8 @@ public sealed class PhotoRetentionWorker(
             catch (Exception exception)
             {
                 logger.LogError(
-                    exception,
-                    "Photo retention cleanup failed.");
+                    "Photo retention cleanup failed ({FailureType}).",
+                    exception.GetType().Name);
             }
         }
     }

@@ -22,6 +22,19 @@ public sealed class AzureOpenAiAnalysisProvider(
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase
     };
 
+    public async Task CheckReadinessAsync(CancellationToken cancellationToken)
+    {
+        using var message = new HttpRequestMessage(
+            HttpMethod.Get, new Uri(RequireEndpoint(configuration), "openai/v1/models"));
+        await AuthorizeAsync(message, cancellationToken);
+        using var response = await httpClient.SendAsync(
+            message, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            ThrowProviderFailure(response.StatusCode);
+        }
+    }
+
     public async Task<AnalysisProviderResult> AnalyzeAsync(
         AnalysisProviderRequest request,
         CancellationToken cancellationToken)
@@ -488,7 +501,8 @@ public sealed class AzureOpenAiAnalysisProvider(
             || numericStatus >= 500)
         {
             throw new AnalysisProviderTransientException(
-                $"Azure OpenAI returned HTTP {numericStatus}.");
+                $"Azure OpenAI returned HTTP {numericStatus}.",
+                statusCode: numericStatus);
         }
 
         throw new AnalysisProviderRejectedException(

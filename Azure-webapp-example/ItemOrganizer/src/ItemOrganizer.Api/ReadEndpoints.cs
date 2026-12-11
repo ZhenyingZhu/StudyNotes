@@ -13,7 +13,11 @@ public static class ReadEndpoints
     {
         var api = app.MapGroup("/api/v1");
 
-        api.MapGet("/health/live", () => Results.Ok(new { status = "healthy" }))
+        api.MapGet("/health/live", (HttpContext context) =>
+        {
+            context.Response.Headers.CacheControl = "no-store";
+            return Results.Ok(new { status = "healthy" });
+        })
             .AllowAnonymous();
         api.MapGet("/health/ready", ReadyAsync).AllowAnonymous();
 
@@ -36,24 +40,14 @@ public static class ReadEndpoints
     }
 
     private static async Task<IResult> ReadyAsync(
-        ItemOrganizerDbContext dbContext,
-        ILoggerFactory loggerFactory,
+        IDependencyReadiness readiness,
         HttpContext context,
         CancellationToken cancellationToken)
     {
-        try
+        context.Response.Headers.CacheControl = "no-store";
+        if (await readiness.IsReadyAsync(cancellationToken))
         {
-            if (await dbContext.Database.CanConnectAsync(cancellationToken))
-            {
-                return Results.Ok(new { status = "healthy" });
-            }
-        }
-        catch (Exception exception)
-        {
-            loggerFactory.CreateLogger("Health.Readiness").LogError(
-                exception,
-                "Database readiness check failed. Correlation ID: {CorrelationId}",
-                context.TraceIdentifier);
+            return Results.Ok(new { status = "healthy" });
         }
 
         return Problem(
@@ -638,9 +632,8 @@ public static class ReadEndpoints
         catch (FileNotFoundException exception)
         {
             loggerFactory.CreateLogger("Items.Crop").LogWarning(
-                exception,
-                "Item crop blob was not found. Correlation ID: {CorrelationId}",
-                context.TraceIdentifier);
+                "Item crop blob was not found ({FailureType}). Correlation ID: {CorrelationId}",
+                exception.GetType().Name, context.TraceIdentifier);
             return Problem(
                 context,
                 StatusCodes.Status503ServiceUnavailable,
@@ -650,9 +643,8 @@ public static class ReadEndpoints
             exception is RequestFailedException or InvalidOperationException)
         {
             loggerFactory.CreateLogger("Items.Crop").LogError(
-                exception,
-                "Item crop read access failed. Correlation ID: {CorrelationId}",
-                context.TraceIdentifier);
+                "Item crop read access failed ({FailureType}). Correlation ID: {CorrelationId}",
+                exception.GetType().Name, context.TraceIdentifier);
             return Problem(
                 context,
                 StatusCodes.Status503ServiceUnavailable,

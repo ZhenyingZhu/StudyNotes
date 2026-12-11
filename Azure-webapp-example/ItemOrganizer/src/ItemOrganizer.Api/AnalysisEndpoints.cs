@@ -42,6 +42,7 @@ public static class AnalysisEndpoints
         analyses.MapPost(
                 "/containers/{containerId:guid}/photo-analyses",
                 CreateForContainerAsync)
+            .WithMetadata(new PhotoUploadLimit())
             .RequireAuthorization(AuthorizationPolicies.Write)
             .Accepts<IFormFile>("multipart/form-data")
             .Produces<AnalysisResponse>(StatusCodes.Status202Accepted)

@@ -59,18 +59,16 @@ public sealed class AzureBlobPhotoStorage(
         TimeSpan lifetime,
         CancellationToken cancellationToken)
     {
+        if (lifetime <= TimeSpan.Zero || lifetime > TimeSpan.FromMinutes(15))
+        {
+            throw new ArgumentOutOfRangeException(nameof(lifetime));
+        }
         await EnsureContainerAsync(cancellationToken);
         var blob = _container.GetBlobClient(blobName);
         if (!await blob.ExistsAsync(cancellationToken))
         {
             throw new FileNotFoundException("The photo content does not exist.");
         }
-        if (!blob.CanGenerateSasUri)
-        {
-            throw new InvalidOperationException(
-                "The configured storage credential cannot issue a read URL.");
-        }
-
         var now = DateTimeOffset.UtcNow;
         var sas = new BlobSasBuilder(
             BlobSasPermissions.Read,
@@ -81,7 +79,18 @@ public sealed class AzureBlobPhotoStorage(
             Resource = "b",
             StartsOn = now.AddMinutes(-1)
         };
-        return blob.GenerateSasUri(sas);
+        if (blob.CanGenerateSasUri)
+        {
+            return blob.GenerateSasUri(sas);
+        }
+
+        sas.Protocol = SasProtocol.Https;
+        var key = await serviceClient.GetUserDelegationKeyAsync(
+            now.AddMinutes(-1), now.Add(lifetime), cancellationToken);
+        return new BlobUriBuilder(blob.Uri)
+        {
+            Sas = sas.ToSasQueryParameters(key.Value, serviceClient.AccountName)
+        }.ToUri();
     }
 
     public async Task<byte[]> DownloadAsync(
@@ -107,8 +116,10 @@ public sealed class AzureBlobPhotoStorage(
 
     private Task EnsureContainerAsync(CancellationToken cancellationToken)
     {
-        return _container.CreateIfNotExistsAsync(
-            PublicAccessType.None,
-            cancellationToken: cancellationToken);
+        return serviceClient.CanGenerateAccountSasUri
+            ? _container.CreateIfNotExistsAsync(
+                PublicAccessType.None,
+                cancellationToken: cancellationToken)
+            : Task.CompletedTask;
     }
 }

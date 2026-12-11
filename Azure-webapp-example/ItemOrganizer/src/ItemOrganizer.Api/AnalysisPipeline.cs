@@ -95,7 +95,11 @@ public sealed class DeterministicAnalysisProvider : IAnalysisProvider
 
 public sealed class AnalysisProviderTransientException(
     string message,
-    Exception? innerException = null) : Exception(message, innerException);
+    Exception? innerException = null,
+    int? statusCode = null) : Exception(message, innerException)
+{
+    public int? StatusCode { get; } = statusCode;
+}
 
 public sealed class AnalysisProviderRejectedException(
     string message,
@@ -136,33 +140,41 @@ public sealed class AzureStorageAnalysisQueue : IAnalysisQueue
 {
     private readonly QueueClient _queue;
     private readonly QueueClient _deadLetterQueue;
+    private readonly bool _createQueues;
 
     public AzureStorageAnalysisQueue(
         string connectionString,
         IConfiguration configuration)
+        : this(new QueueServiceClient(
+            connectionString,
+            new QueueClientOptions { MessageEncoding = QueueMessageEncoding.Base64 }),
+            configuration)
     {
-        var options = new QueueClientOptions
-        {
-            MessageEncoding = QueueMessageEncoding.Base64
-        };
-        _queue = new QueueClient(
-            connectionString,
-            configuration["Analysis:QueueName"]
-                ?? "item-organizer-analyses",
-            options);
-        _deadLetterQueue = new QueueClient(
-            connectionString,
-            configuration["Analysis:DeadLetterQueueName"]
-                ?? "item-organizer-analyses-deadletter",
-            options);
     }
+
+    public AzureStorageAnalysisQueue(
+        QueueServiceClient serviceClient,
+        IConfiguration configuration)
+    {
+        _createQueues = string.IsNullOrWhiteSpace(configuration["Analysis:QueueServiceUri"]);
+        _queue = serviceClient.GetQueueClient(
+            configuration["Analysis:QueueName"]
+                ?? "item-organizer-analyses");
+        _deadLetterQueue = serviceClient.GetQueueClient(
+            configuration["Analysis:DeadLetterQueueName"]
+                ?? "item-organizer-analyses-deadletter");
+    }
+
+    private Task EnsureQueueAsync(QueueClient queue, CancellationToken cancellationToken) =>
+        _createQueues
+            ? queue.CreateIfNotExistsAsync(cancellationToken: cancellationToken)
+            : Task.CompletedTask;
 
     public async Task EnqueueAsync(
         Guid analysisId,
         CancellationToken cancellationToken)
     {
-        await _queue.CreateIfNotExistsAsync(
-            cancellationToken: cancellationToken);
+        await EnsureQueueAsync(_queue, cancellationToken);
         await _queue.SendMessageAsync(
             analysisId.ToString("D"),
             cancellationToken);
@@ -171,8 +183,7 @@ public sealed class AzureStorageAnalysisQueue : IAnalysisQueue
     public async Task<AnalysisQueueMessage?> ReceiveAsync(
         CancellationToken cancellationToken)
     {
-        await _queue.CreateIfNotExistsAsync(
-            cancellationToken: cancellationToken);
+        await EnsureQueueAsync(_queue, cancellationToken);
         var response = await _queue.ReceiveMessagesAsync(
             maxMessages: 1,
             visibilityTimeout: TimeSpan.FromMinutes(2),
@@ -225,8 +236,7 @@ public sealed class AzureStorageAnalysisQueue : IAnalysisQueue
         AnalysisQueueMessage message,
         CancellationToken cancellationToken)
     {
-        await _deadLetterQueue.CreateIfNotExistsAsync(
-            cancellationToken: cancellationToken);
+        await EnsureQueueAsync(_deadLetterQueue, cancellationToken);
         await _deadLetterQueue.SendMessageAsync(
             message.AnalysisId.ToString("D"),
             cancellationToken);
@@ -237,8 +247,7 @@ public sealed class AzureStorageAnalysisQueue : IAnalysisQueue
         QueueMessage message,
         CancellationToken cancellationToken)
     {
-        await _deadLetterQueue.CreateIfNotExistsAsync(
-            cancellationToken: cancellationToken);
+        await EnsureQueueAsync(_deadLetterQueue, cancellationToken);
         await _deadLetterQueue.SendMessageAsync(
             message.MessageText,
             cancellationToken);
@@ -310,9 +319,8 @@ public sealed class AnalysisOutboxDispatcher(
         CancellationToken cancellationToken)
     {
         logger.LogWarning(
-            exception,
-            "Analysis outbox dispatch failed for {AnalysisId}.",
-            message.AnalysisId);
+            "Analysis outbox dispatch failed for {AnalysisId} ({FailureType}).",
+            message.AnalysisId, exception.GetType().Name);
         if (message.AttemptCount + 1 >= MaximumAttempts)
         {
             message.MarkFailed("QUEUE_DISPATCH_FAILED", now);
@@ -465,9 +473,8 @@ public sealed class AnalysisProcessor(
         catch (AnalysisProviderTransientException exception)
         {
             logger.LogWarning(
-                exception,
-                "Temporary AI provider failure for analysis {AnalysisId}.",
-                analysisId);
+                "Temporary AI provider failure for analysis {AnalysisId} ({FailureType}).",
+                analysisId, exception.GetType().Name);
             return await RecordTransientFailureAsync(
                 analysisId,
                 correlationId,
@@ -477,9 +484,8 @@ public sealed class AnalysisProcessor(
             exception is TimeoutException or RequestFailedException)
         {
             logger.LogWarning(
-                exception,
-                "Temporary analysis dependency failure for {AnalysisId}.",
-                analysisId);
+                "Temporary analysis dependency failure for {AnalysisId} ({FailureType}).",
+                analysisId, exception.GetType().Name);
             return await RecordTransientFailureAsync(
                 analysisId,
                 correlationId,
@@ -489,9 +495,8 @@ public sealed class AnalysisProcessor(
             !cancellationToken.IsCancellationRequested)
         {
             logger.LogWarning(
-                exception,
-                "Analysis provider timed out for {AnalysisId}.",
-                analysisId);
+                "Analysis provider timed out for {AnalysisId} ({FailureType}).",
+                analysisId, exception.GetType().Name);
             return await RecordTransientFailureAsync(
                 analysisId,
                 correlationId,
@@ -500,9 +505,8 @@ public sealed class AnalysisProcessor(
         catch (AnalysisProviderRejectedException exception)
         {
             logger.LogWarning(
-                exception,
-                "AI provider rejected analysis {AnalysisId}.",
-                analysisId);
+                "AI provider rejected analysis {AnalysisId} ({FailureType}).",
+                analysisId, exception.GetType().Name);
             await FailAsync(
                 analysisId,
                 "AI_PROVIDER_REJECTED_REQUEST",
@@ -514,9 +518,8 @@ public sealed class AnalysisProcessor(
         catch (AnalysisProviderInvalidOutputException exception)
         {
             logger.LogWarning(
-                exception,
-                "Invalid AI output for analysis {AnalysisId}.",
-                analysisId);
+                "Invalid AI output for analysis {AnalysisId} ({FailureType}).",
+                analysisId, exception.GetType().Name);
             await FailAsync(
                 analysisId,
                 "AI_OUTPUT_INVALID",
@@ -528,9 +531,8 @@ public sealed class AnalysisProcessor(
         catch (InvalidAnalysisOutputException exception)
         {
             logger.LogWarning(
-                exception,
-                "Invalid AI output for analysis {AnalysisId}.",
-                analysisId);
+                "Invalid AI output for analysis {AnalysisId} ({FailureType}).",
+                analysisId, exception.GetType().Name);
             await FailAsync(
                 analysisId,
                 "AI_OUTPUT_INVALID",
@@ -542,9 +544,8 @@ public sealed class AnalysisProcessor(
         catch (DomainException exception)
         {
             logger.LogWarning(
-                exception,
-                "AI result persistence failed validation for analysis {AnalysisId}.",
-                analysisId);
+                "AI result persistence failed validation for analysis {AnalysisId} ({FailureType}).",
+                analysisId, exception.GetType().Name);
             await FailAsync(
                 analysisId,
                 "AI_OUTPUT_INVALID",
@@ -556,9 +557,8 @@ public sealed class AnalysisProcessor(
         catch (DbUpdateConcurrencyException exception)
         {
             logger.LogInformation(
-                exception,
-                "Analysis {AnalysisId} was concurrently updated.",
-                analysisId);
+                "Analysis {AnalysisId} was concurrently updated ({FailureType}).",
+                analysisId, exception.GetType().Name);
             dbContext.ChangeTracker.Clear();
             var current = await dbContext.Analyses.AsNoTracking()
                 .SingleOrDefaultAsync(
@@ -574,9 +574,8 @@ public sealed class AnalysisProcessor(
         catch (DbUpdateException exception)
         {
             logger.LogWarning(
-                exception,
-                "Temporary analysis persistence failure for {AnalysisId}.",
-                analysisId);
+                "Temporary analysis persistence failure for {AnalysisId} ({FailureType}).",
+                analysisId, exception.GetType().Name);
             return await RecordTransientFailureAsync(
                 analysisId,
                 correlationId,
@@ -704,6 +703,7 @@ public sealed class AnalysisPipelineWorker(
     IServiceScopeFactory scopeFactory,
     IAnalysisQueue queue,
     IConfiguration configuration,
+    OperationalTelemetry telemetry,
     ILogger<AnalysisPipelineWorker> logger) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -748,6 +748,7 @@ public sealed class AnalysisPipelineWorker(
                         message.MessageId,
                         stoppingToken);
                 }
+                telemetry.AnalysisResult(message.AnalysisId, message.MessageId, result.Disposition);
 
                 if (result.Disposition == AnalysisProcessingDisposition.Retry)
                 {
@@ -772,7 +773,7 @@ public sealed class AnalysisPipelineWorker(
             }
             catch (Exception exception)
             {
-                logger.LogError(exception, "Analysis pipeline iteration failed.");
+                logger.LogError("Analysis pipeline iteration failed ({FailureType}).", exception.GetType().Name);
                 await Task.Delay(idleDelay, stoppingToken);
             }
         }
@@ -785,14 +786,6 @@ public static class AnalysisPipelineServiceCollectionExtensions
         this IServiceCollection services,
         IConfiguration configuration)
     {
-        var connectionString = configuration[
-            "ITEMORGANIZER_STORAGE_CONNECTION"];
-        if (string.IsNullOrWhiteSpace(connectionString))
-        {
-            throw new InvalidOperationException(
-                "ITEMORGANIZER_STORAGE_CONNECTION is required.");
-        }
-
         var providerName = configuration["Analysis:Provider"]
             ?.Trim()
             .ToLowerInvariant()
@@ -806,27 +799,29 @@ public static class AnalysisPipelineServiceCollectionExtensions
                 throw new InvalidOperationException(
                     "Analysis:Model must name an Azure OpenAI deployment when Analysis:Provider is azure-openai.");
             }
-            services.AddSingleton<Azure.Core.TokenCredential>(
-                new Azure.Identity.DefaultAzureCredential());
             services.AddHttpClient<AzureOpenAiAnalysisProvider>();
             services.AddScoped<IAnalysisProvider>(provider =>
-                provider.GetRequiredService<AzureOpenAiAnalysisProvider>());
+                new ObservedAnalysisProvider(
+                    provider.GetRequiredService<AzureOpenAiAnalysisProvider>(),
+                    provider.GetRequiredService<OperationalTelemetry>()));
         }
         else if (providerName == "deterministic")
         {
-            services.AddSingleton<
-                IAnalysisProvider,
-                DeterministicAnalysisProvider>();
+            services.AddSingleton<IAnalysisProvider>(provider =>
+                new ObservedAnalysisProvider(
+                    new DeterministicAnalysisProvider(),
+                    provider.GetRequiredService<OperationalTelemetry>()));
         }
         else
         {
             throw new InvalidOperationException(
                 "Analysis:Provider must be deterministic or azure-openai.");
         }
-        services.AddSingleton<IAnalysisQueue>(provider =>
+        services.AddSingleton(provider =>
             new AzureStorageAnalysisQueue(
-                connectionString,
+                provider.GetRequiredService<QueueServiceClient>(),
                 provider.GetRequiredService<IConfiguration>()));
+        services.AddSingleton<IAnalysisQueue, ObservedAnalysisQueue>();
         services.AddScoped<AnalysisResultPersistence>();
         services.AddScoped<AnalysisOutboxDispatcher>();
         services.AddScoped<AnalysisProcessor>();

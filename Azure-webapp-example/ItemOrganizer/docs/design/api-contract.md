@@ -178,6 +178,21 @@ The same application permissions may later be exposed for daemon tools. The init
 
 ### Standard errors
 
+The Entra bearer contract uses a tenant-specific v2.0 issuer and the configured
+API audience. Expired, incorrectly signed, wrong-issuer/audience/tenant or
+owner-less tokens return `401`; missing delegated scopes return `403`.
+Application roles do not substitute for delegated scopes.
+
+`GET /api/v1/health/live` checks only process availability.
+`GET /api/v1/health/ready` returns `503` if required dependency checks fail or
+time out and does not expose dependency addresses or exception details. Its
+live-AI probe checks authenticated service reachability, not inference quality.
+
+Request limits are per-process/per-caller, with a separate bucket shared by
+both upload routes. Rejection returns `429`, problem details, correlation ID
+and `Retry-After`. Health probes are exempt. Clients must not interpret a
+healthy liveness response as dependency readiness.
+
 Expected responses include:
 
 - `400 Bad Request` — malformed request or invalid state transition

@@ -1,6 +1,5 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using Azure.Storage.Blobs;
 using ItemOrganizer.Api;
 using ItemOrganizer.Infrastructure;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -8,28 +7,19 @@ using Microsoft.AspNetCore.Http.Features;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.Warning);
+builder.Logging.AddFilter("Microsoft.AspNetCore.Http.Result.RedirectResult", LogLevel.None);
+builder.Logging.AddFilter("System.Net.Http.HttpClient", LogLevel.None);
+builder.Logging.AddFilter("Microsoft.EntityFrameworkCore.Database.Command", LogLevel.None);
+builder.Logging.AddFilter("Microsoft.EntityFrameworkCore.Update", LogLevel.None);
+builder.Logging.AddFilter("Microsoft.EntityFrameworkCore.Query", LogLevel.None);
 
-var connectionString = builder.Configuration["ITEMORGANIZER_DATABASE_CONNECTION"];
-if (string.IsNullOrWhiteSpace(connectionString))
-{
-    throw new InvalidOperationException(
-        "ITEMORGANIZER_DATABASE_CONNECTION is required.");
-}
-
-builder.Services.AddDbContext<ItemOrganizerDbContext>(options =>
-    options.UseNpgsql(connectionString).UseSnakeCaseNamingConvention());
-var storageConnectionString =
-    builder.Configuration["ITEMORGANIZER_STORAGE_CONNECTION"];
-if (string.IsNullOrWhiteSpace(storageConnectionString))
-{
-    throw new InvalidOperationException(
-        "ITEMORGANIZER_STORAGE_CONNECTION is required.");
-}
-builder.Services.AddSingleton(new BlobServiceClient(
-    storageConnectionString,
-    new BlobClientOptions(
-        BlobClientOptions.ServiceVersion.V2024_11_04)));
-builder.Services.AddSingleton<IPhotoStorage, AzureBlobPhotoStorage>();
+builder.Services.AddAzureResources(builder.Configuration);
+builder.Services.AddOperationalTelemetry(builder.Configuration);
+builder.Services.AddInventoryRateLimiting(builder.Configuration);
+builder.Services.AddSingleton<AzureBlobPhotoStorage>();
+builder.Services.AddSingleton<IPhotoStorage, ObservedPhotoStorage>();
+builder.Services.AddScoped<IDependencyReadiness, DependencyReadiness>();
 builder.Services.AddScoped<ItemCropService>();
 builder.Services.AddScoped<PhotoRetentionCleanup>();
 builder.Services.AddHostedService<PhotoRetentionWorker>();
@@ -38,7 +28,9 @@ builder.Services.Configure<FormOptions>(options =>
 {
     options.MultipartBodyLengthLimit = 11 * 1024 * 1024;
 });
+builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = 11 * 1024 * 1024);
 builder.Services.AddProblemDetails();
+builder.Services.AddExceptionHandler<SafeExceptionHandler>();
 builder.Services.ConfigureHttpJsonOptions(options =>
 {
     options.SerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.CamelCase;
@@ -92,11 +84,9 @@ else
         .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
         .AddJwtBearer(options =>
         {
-            options.Authority =
-                builder.Configuration["Authentication:Authority"];
-            options.Audience =
-                builder.Configuration["Authentication:Audience"];
+            EntraAuthentication.Configure(options, builder.Configuration);
         });
+    builder.Services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme).ValidateOnStart();
 }
 builder.Services.AddAuthorization(options =>
 {
@@ -127,8 +117,10 @@ var app = builder.Build();
 
 app.UseExceptionHandler();
 app.UseMiddleware<CorrelationIdMiddleware>();
+app.UseMiddleware<OperationalTelemetryMiddleware>();
 app.UseCors();
 app.UseAuthentication();
+app.UseRateLimiter();
 app.UseAuthorization();
 
 if (app.Environment.IsDevelopment())
