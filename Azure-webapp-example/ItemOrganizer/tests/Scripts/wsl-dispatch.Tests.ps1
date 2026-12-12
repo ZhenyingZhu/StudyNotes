@@ -135,7 +135,7 @@ try {
         }
     }
     Pass 'Windows PowerShell 5.1 rejects scripts before provisioning or dispatch'
-    foreach ($name in @('start-environment', 'stop-environment', 'install-prerequisites', 'smoke-test', 'reset-and-seed')) {
+    foreach ($name in @('start-environment', 'stop-environment', 'install-prerequisites', 'smoke-test', 'reset-and-seed', 'backup-db', 'restore-db')) {
         Assert-Equal (Invoke-Test $name @('--help')) 0
         $call = $script:calls[$script:calls.Count - 1]
         Assert-Equal $call[1] 'Ubuntu'
@@ -146,6 +146,13 @@ try {
         Assert-Equal (@($script:calls | Where-Object { $_[0] -in @('download', '--install', 'protect', 'import') }).Count) 0
         Pass "$name dispatches without provisioning"
     }
+    Assert-Equal (Invoke-Test backup-db @('--directory', $temporary)) 0
+    Assert-Equal $script:calls[$script:calls.Count - 1][8].StartsWith('/mnt/') $true
+    Assert-Equal (Invoke-Test restore-db @('--file', $manifest, '--confirm')) 0
+    Assert-Equal $script:calls[$script:calls.Count - 1][8].EndsWith('/sources with spaces.conf') $true
+    Assert-Equal $script:calls[$script:calls.Count - 1][9] '--confirm'
+    Pass 'Database backup directories and restore files are converted to WSL paths'
+    Assert-Failure restore-db @('--file') 'success' 'requires a file'
     Assert-Equal (Invoke-Test start-environment @('--sources', $manifest, '--deployment-name', 'literal;not-a-command')) 0
     $call = $script:calls[$script:calls.Count - 1]
     Assert-Equal $call[8].EndsWith('/sources with spaces.conf') $true

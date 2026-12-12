@@ -197,7 +197,7 @@ function Start-ItemOrganizerWslKeepAlive {
 
 function Invoke-ItemOrganizerWsl {
     param(
-        [ValidateSet('start-environment', 'stop-environment', 'install-prerequisites', 'reset-and-seed', 'smoke-test')]
+        [ValidateSet('start-environment', 'stop-environment', 'install-prerequisites', 'reset-and-seed', 'smoke-test', 'backup-db', 'restore-db')]
         [string]$ScriptName,
         [string[]]$ScriptArguments = @()
     )
@@ -233,7 +233,7 @@ function Invoke-ItemOrganizerWsl {
         if (-not $distribution) { throw 'No eligible Ubuntu WSL 2 distribution is installed. Run the explicit prerequisite installer.' }
     }
 
-    $pathOptions = @('--sources', '--ai-config', '--credentials', '--download-auth', '--apt-auth', '--docker-config', '--custom-ca')
+    $pathOptions = @('--sources', '--ai-config', '--credentials', '--download-auth', '--apt-auth', '--docker-config', '--custom-ca', '--directory', '--file')
     for ($index = 0; $index -lt $forwarded.Count; $index++) {
         if ($forwarded[$index] -in $pathOptions) {
             if ($index + 1 -ge $forwarded.Count -or [string]::IsNullOrEmpty($forwarded[$index + 1]) -or

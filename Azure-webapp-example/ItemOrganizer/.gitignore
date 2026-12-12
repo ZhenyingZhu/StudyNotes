@@ -35,6 +35,8 @@ vite.config.d.ts
 .storage/
 .tmp/
 artifacts/
+backups/
+*.dump
 
 # Docker overrides
 docker-compose.override.yml

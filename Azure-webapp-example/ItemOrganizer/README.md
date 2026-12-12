@@ -177,6 +177,30 @@ bash scripts/start-environment.sh --sources ./sources.conf --mode mock --no-buil
 If startup fails, use the [troubleshooting guide](docs/DEVELOPMENT.md#troubleshooting-identify-the-failing-step-first)
 to identify the failing step before changing credentials or configuration.
 
+### Back up and restore the local database
+
+With the local `postgres` service running, back up from PowerShell 7:
+
+```powershell
+.\scripts\backup-db.ps1
+.\scripts\restore-db.ps1 --file .\backups\<backup-name>.dump --confirm
+```
+
+On Ubuntu, use `bash scripts/backup-db.sh` and
+`bash scripts/restore-db.sh --file ./backups/<backup-name>.dump --confirm`.
+Backups are timestamped PostgreSQL archives in the Git-ignored `backups`
+directory. Use `--directory` with an existing directory to save elsewhere;
+Windows commands also support `--distribution NAME`.
+
+**Restore replaces backed-up database objects and data.** Stop API/frontend
+writers first (Ctrl+C in foreground startup, or `docker compose stop workspace`
+from Ubuntu for detached startup), leaving PostgreSQL running. Restore requires
+`--confirm` and runs in one transaction, rolling back on errors. Objects not in
+the archive are not removed. Only restore trusted archives: they can execute SQL.
+Backups contain database data only, not Azurite photos/blobs or configuration.
+Treat them as private data; protect the destination's Windows ACLs when using WSL.
+Neither script starts services, builds images, or installs dependencies.
+
 ## Enable real photo identification
 
 Complete the quick-start setup and package restore first. Before switching

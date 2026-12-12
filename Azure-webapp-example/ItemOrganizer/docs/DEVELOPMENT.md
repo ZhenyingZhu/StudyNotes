@@ -343,13 +343,27 @@ Open a PostgreSQL shell with
 After model changes, create migrations with the existing EF tooling; any
 implicit authenticated restore still requires the configured source/credentials.
 
+For local database backups and transactional restores, see
+[backup and restore commands](../README.md#back-up-and-restore-the-local-database).
+The scripts use the PostgreSQL tools already installed in the Compose
+`postgres` container, so no host PostgreSQL client or package restore is needed.
+They target that container's database, not an external application connection
+string. Keep the container running and stop application writers before restore.
+
 ### Run tests
 
 ```bash
 docker compose exec -T workspace dotnet test ItemOrganizer.sln --no-restore
 docker compose exec -T workspace pnpm -C web test
 bash tests/Scripts/start-environment.Tests.sh
+bash tests/Scripts/database-backup.Tests.sh
 ```
+
+For a real backup/restore round trip and rollback check, run
+`bash tests/Scripts/database-roundtrip.Tests.sh` on Ubuntu with Docker available.
+This uses the existing `itemorganizer-postgres:local` image in a separate,
+temporary Compose project, without host ports or persistent volumes; it does
+not use the application database.
 
 For Windows script regressions, run:
 
