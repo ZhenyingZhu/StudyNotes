@@ -179,27 +179,80 @@ to identify the failing step before changing credentials or configuration.
 
 ### Back up and restore the local database
 
-With the local `postgres` service running, back up from PowerShell 7:
+These scripts target the **local Compose PostgreSQL database**, in either mock
+or live AI mode; they do not back up or restore Azure Database for PostgreSQL.
+Run them from the Item Organizer directory with the local `postgres` service
+running. Neither script starts services, builds images, installs dependencies,
+or needs `--sources` or `--ai-config`.
+
+**Create a backup** from PowerShell 7 on Windows:
 
 ```powershell
 .\scripts\backup-db.ps1
-.\scripts\restore-db.ps1 --file .\backups\<backup-name>.dump --confirm
+
+# Optional: save to an existing directory instead.
+.\scripts\backup-db.ps1 --directory "D:\ItemOrganizerBackups"
 ```
 
-On Ubuntu, use `bash scripts/backup-db.sh` and
-`bash scripts/restore-db.sh --file ./backups/<backup-name>.dump --confirm`.
-Backups are timestamped PostgreSQL archives in the Git-ignored `backups`
-directory. Use `--directory` with an existing directory to save elsewhere;
-Windows commands also support `--distribution NAME`.
+On native Ubuntu:
 
-**Restore replaces backed-up database objects and data.** Stop API/frontend
-writers first (Ctrl+C in foreground startup, or `docker compose stop workspace`
-from Ubuntu for detached startup), leaving PostgreSQL running. Restore requires
-`--confirm` and runs in one transaction, rolling back on errors. Objects not in
-the archive are not removed. Only restore trusted archives: they can execute SQL.
-Backups contain database data only, not Azurite photos/blobs or configuration.
-Treat them as private data; protect the destination's Windows ACLs when using WSL.
-Neither script starts services, builds images, or installs dependencies.
+```bash
+bash scripts/backup-db.sh
+
+# Optional: save to an existing directory instead.
+bash scripts/backup-db.sh --directory "/path/to/existing/backups"
+```
+
+The script prints the saved archive path. By default it creates the Git-ignored
+`backups` directory and writes a timestamped `itemorganizer-*.dump` PostgreSQL
+custom-format archive. Failed dumps are not published as backups; existing
+archives are not overwritten. The dump excludes database ownership and grants.
+Windows wrappers translate Windows file/directory paths for WSL and also accept
+`--distribution NAME`; use the same distribution as startup.
+
+**Restore replaces backed-up database objects and data, not a merge.**
+
+1. Stop API/frontend and any other database writers. For foreground startup,
+   press **Ctrl+C**; for detached startup, run `docker compose stop workspace`
+   from the project directory in the same Ubuntu environment. Leave `postgres`
+   running: do not use `stop-environment` before restoring.
+2. Take a fresh backup if you might need to undo the restore. Select a trusted
+   archive and replace `BACKUP_NAME.dump` below with its actual filename.
+3. Run the restore with explicit confirmation.
+
+PowerShell 7 on Windows:
+
+```powershell
+.\scripts\restore-db.ps1 --file ".\backups\BACKUP_NAME.dump" --confirm
+```
+
+Native Ubuntu:
+
+```bash
+bash scripts/restore-db.sh --file "./backups/BACKUP_NAME.dump" --confirm
+```
+
+The script checks that the archive is readable and lists successfully before
+changing the database, then restores in one transaction, rolling back on
+restore errors. Objects absent from the archive are not removed, so this is not
+a guaranteed exact reset of an arbitrary database. Archive validation is not a
+security check: **only restore trusted archives, because they can execute SQL**.
+After success, restart using your usual mock/live startup command; startup
+applies pending migrations. Check the restored inventory in the UI.
+
+**Scope and protection:** archives contain database data only, not Azurite
+photos/crops, queued messages, configuration, or credentials. Restoring SQL
+alone does not rewind Blob/Queue state, so photo references or in-flight
+analyses may be inconsistent. Keep a coordinated storage recovery plan for
+full recovery. Treat archives as private data: Git-ignore is not encryption,
+off-machine backup, or retention management. Protect the destination's Windows
+ACLs when using WSL; Linux file modes alone do not secure Windows-mounted files.
+
+**Milestone placement:** this is local recovery tooling supporting
+[Milestone 10's backup validation and recovery procedures](docs/design/milestone-10-production.md),
+not Milestone 8's live AI provider or Milestone 9's Azure identity and
+observability integration. It does not satisfy production Azure backup/restore
+acceptance on its own.
 
 ## Enable real photo identification
 
