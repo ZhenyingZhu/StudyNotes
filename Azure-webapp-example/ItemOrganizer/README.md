@@ -141,8 +141,8 @@ On Windows:
 .\scripts\stop-environment.ps1
 ```
 
-This also stops the selected Ubuntu WSL distribution by default, interrupting
-**all processes in that distribution**, but not other WSL distributions.
+This also runs `wsl --shutdown` by default, stopping **all WSL distributions
+and their processes**, including unrelated WSL workloads.
 To stop only the project containers and leave WSL running:
 
 ```powershell
@@ -326,7 +326,7 @@ and access controls; review the contents before sending them to the AI service.
 
 Press **Ctrl+C** in the live-startup terminal to stop its API and frontend.
 Run `.\scripts\stop-environment.ps1` to stop all project services and the
-selected WSL distribution. On native Ubuntu, use
+all WSL distributions. On native Ubuntu, use
 `bash scripts/stop-environment.sh` to stop project services.
 See [live startup details](docs/DEVELOPMENT.md#start-with-real-photo-identification)
 for validation-only mode and credential handling. Azure login may survive

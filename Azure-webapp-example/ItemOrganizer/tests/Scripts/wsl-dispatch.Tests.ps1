@@ -28,8 +28,8 @@ function wsl.exe {
     $global:LASTEXITCODE = 0
     if ($args[0] -eq '--version') { return 'WSL version: 3.0.5.0' }
     if ($args[0] -eq '--install') { $script:installed = $true; return }
-    if ($args[0] -eq '--terminate') {
-        if ($script:scenario -eq 'terminate-failure') { $global:LASTEXITCODE = 29 }
+    if ($args[0] -eq '--shutdown') {
+        if ($script:scenario -eq 'shutdown-failure') { $global:LASTEXITCODE = 29 }
         return
     }
     if ($args[0] -eq '--list') {
@@ -175,23 +175,25 @@ try {
     Assert-Equal (@($script:calls | Where-Object { $_[0] -eq 'keepalive' }).Count) 0
     Pass 'Validation does not leave a WSL keepalive process'
     Assert-Equal (Invoke-Test stop-environment) 0
-    Assert-Equal $script:calls[$script:calls.Count - 1][0] '--terminate'
-    Assert-Equal $script:calls[$script:calls.Count - 1][1] 'Ubuntu'
+    Assert-Equal $script:calls[$script:calls.Count - 1][0] '--shutdown'
+    Assert-Equal $script:calls[$script:calls.Count - 1].Count 1
     Assert-Equal (Invoke-Test stop-environment @('--keep-wsl')) 0
-    Assert-Equal (@($script:calls | Where-Object { $_[0] -eq '--terminate' }).Count) 0
+    Assert-Equal (@($script:calls | Where-Object { $_[0] -eq '--shutdown' }).Count) 0
     Assert-Equal (Invoke-Test stop-environment @('--distribution', 'Ubuntu-24.04') 'multiple') 0
     $call = $script:calls[$script:calls.Count - 1]
-    Assert-Equal $call[0] '--terminate'
-    Assert-Equal $call[1] 'Ubuntu-24.04'
+    Assert-Equal $call[0] '--shutdown'
+    Assert-Equal $call.Count 1
+    $dispatch = @($script:calls | Where-Object { 'bash' -in $_ })
+    Assert-Equal $dispatch[0][1] 'Ubuntu-24.04'
     Assert-Equal (Invoke-Test stop-environment @('--stop-wsl', '--help')) 0
-    Assert-Equal (@($script:calls | Where-Object { $_[0] -eq '--terminate' }).Count) 0
+    Assert-Equal (@($script:calls | Where-Object { $_[0] -eq '--shutdown' }).Count) 0
     Assert-Equal (Invoke-Test stop-environment @('--stop-wsl')) 0
-    Assert-Equal $script:calls[$script:calls.Count - 1][0] '--terminate'
-    Pass 'Shutdown terminates the selected distribution by default; keep-wsl and help preserve WSL'
+    Assert-Equal $script:calls[$script:calls.Count - 1][0] '--shutdown'
+    Pass 'Stop shuts down all WSL distributions by default; keep-wsl and help preserve WSL'
     Assert-Equal (Invoke-Test stop-environment @() 'command-failure') 23
-    Assert-Equal (@($script:calls | Where-Object { $_[0] -eq '--terminate' }).Count) 0
-    Assert-Equal (Invoke-Test stop-environment @() 'terminate-failure') 29
-    Pass 'Shutdown preserves container-stop and WSL-termination failure statuses'
+    Assert-Equal (@($script:calls | Where-Object { $_[0] -eq '--shutdown' }).Count) 0
+    Assert-Equal (Invoke-Test stop-environment @() 'shutdown-failure') 29
+    Pass 'Stop preserves container-stop and WSL-shutdown failure statuses'
     Assert-Equal (Invoke-Test start-environment @('--distribution', 'Ubuntu-24.04', '--help') 'multiple') 0
     Assert-Equal $script:calls[$script:calls.Count - 1][1] 'Ubuntu-24.04'
     Pass 'Explicit selection resolves multiple eligible distributions'

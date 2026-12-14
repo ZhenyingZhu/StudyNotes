@@ -256,7 +256,7 @@ function Invoke-ItemOrganizerWsl {
     & wsl.exe --distribution $distribution --user root --exec @command | Out-Host
     $status = $LASTEXITCODE
     if ($status -eq 0 -and $stopWsl -and '--help' -notin $forwarded) {
-        & wsl.exe --terminate $distribution | Out-Host
+        & wsl.exe --shutdown | Out-Host
         return $LASTEXITCODE
     }
     if ($status -eq 0 -and $ScriptName -eq 'start-environment' -and '--detach' -in $forwarded -and

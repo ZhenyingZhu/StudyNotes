@@ -60,8 +60,8 @@ container/host distributions do not need to match.
 PowerShell 7 or later is a separately installed host prerequisite. Every
 Windows script declares `#requires -Version 7.0` and rejects Windows PowerShell
 5.1 before doing work. Launch scripts with `pwsh`, not `powershell.exe`.
-Windows credential-file ACL checks invoked from WSL also use `pwsh.exe`,
-which must be available on the WSL PATH.
+Startup does not require `pwsh.exe` on the WSL PATH to inspect file permissions
+and does not reject Windows-mounted configuration files based on their ACLs.
 
 Each `.ps1` entry addresses the project-managed WSL runtime, translates Windows paths,
 and invokes the matching `.sh` command with the original arguments.

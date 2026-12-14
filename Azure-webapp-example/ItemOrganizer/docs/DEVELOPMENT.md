@@ -29,8 +29,7 @@ See [PLAN.md](../PLAN.md) and the
 
 Use PowerShell 7 or later (`pwsh`) on Windows, or native Ubuntu, with Git.
 Install PowerShell 7 separately before running these scripts; Windows
-PowerShell 5.1 (`powershell.exe`) is not supported. Ensure `pwsh.exe` is also
-available on the WSL PATH for Windows credential-file ACL checks.
+PowerShell 5.1 (`powershell.exe`) is not supported.
 Docker runs on native Ubuntu
 or Ubuntu inside WSL 2 with systemd. VS Code and Dev Containers are optional;
 on Windows, the launchers invoke WSL without a separate Ubuntu terminal.
@@ -127,8 +126,9 @@ Use `--authenticate` for first sign-in or expired-token refresh. Ordinary
 startup validates npm credentials without initiating sign-in. Native
 configuration files may also contain feed credentials; keep them external
 and protected. `--credentials` is obsolete and rejected.
-Linux files require `chmod 600`; Windows-mounted files are checked using
-Windows ACLs rather than treating unenforceable Unix mode bits as protection.
+Linux files require `chmod 600`. Startup checks Windows-mounted files for
+existence and readability, not Windows ACL restrictions; protect any stored
+credentials using permissions appropriate to your environment.
 
 | Authentication need | Optional external file/directory |
 |---|---|
@@ -208,10 +208,10 @@ while preserving data, use the shutdown entry point:
 .\scripts\stop-environment.ps1
 ```
 
-The Windows script stops the selected WSL distribution after the containers stop
-by default. This interrupts all other processes in that distribution; other distributions
-are untouched. `--distribution NAME` selects the same distribution used for
-startup. WSL termination is never attempted if stopping the containers fails.
+The Windows script runs `wsl --shutdown` after the containers stop by default.
+This stops all WSL distributions and their processes, including unrelated
+workloads. `--distribution NAME` selects where project containers are stopped,
+not the shutdown scope. WSL shutdown is never attempted if stopping the containers fails.
 Use `--keep-wsl` to stop only project containers without explicitly terminating
 WSL or Docker. The previous `--stop-wsl` option remains accepted for compatibility.
 No source manifest, package restore, image build or account setup is needed.
