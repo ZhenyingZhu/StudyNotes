@@ -925,6 +925,24 @@ Different objects:
 - SP: the local runtime ID of an app
 - Enterprise App: Azure admin portal view for a SP
 
+Successful agentic systems require more than strong models and good prompts. Their behavior is shaped by
+
+- context policies, 
+- memory, 
+- tool integration, 
+- state representation, 
+- retry strategies, 
+- provider adapters. 
+
+how context loss, summarization, note-taking, and reasoning replay affect outcomes.
+•	Key takeaways:
+o	Treat the harness as part of the intelligent system, not merely infrastructure.
+o	Separate model limitations from harness-induced failures.
+o	Design context and memory around the recoverability of information.
+o	Optimize jointly for success rate, token cost, latency, and reproducibility.
+o	Use controlled experiments to compare harness configurations.
+
+
 ## Agent
 
 <https://github.com/caramaschiHG/awesome-ai-agents-2026>
