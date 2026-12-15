@@ -935,13 +935,12 @@ Successful agentic systems require more than strong models and good prompts. The
 - provider adapters. 
 
 how context loss, summarization, note-taking, and reasoning replay affect outcomes.
-•	Key takeaways:
-o	Treat the harness as part of the intelligent system, not merely infrastructure.
-o	Separate model limitations from harness-induced failures.
-o	Design context and memory around the recoverability of information.
-o	Optimize jointly for success rate, token cost, latency, and reproducibility.
-o	Use controlled experiments to compare harness configurations.
 
+- Treat the harness as part of the intelligent system, not merely infra.
+- Separate model limitations from harness-induced failures.
+- Design context and memory around the recoverability of information.
+- Optimize jointly for success rate, token cost, latency, and reproducibility.
+- Use controlled experiments to compare harness configurations.
 
 ## Agent
 
