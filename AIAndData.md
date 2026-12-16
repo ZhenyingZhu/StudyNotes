@@ -927,12 +927,12 @@ Different objects:
 
 Successful agentic systems require more than strong models and good prompts. Their behavior is shaped by
 
-- context policies, 
-- memory, 
-- tool integration, 
-- state representation, 
-- retry strategies, 
-- provider adapters. 
+- context policies
+- memory
+- tool integration
+- state representation
+- retry strategies
+- provider adapters
 
 how context loss, summarization, note-taking, and reasoning replay affect outcomes.
 
@@ -941,6 +941,8 @@ how context loss, summarization, note-taking, and reasoning replay affect outcom
 - Design context and memory around the recoverability of information.
 - Optimize jointly for success rate, token cost, latency, and reproducibility.
 - Use controlled experiments to compare harness configurations.
+
+Where we put focus matters
 
 ## Agent
 
