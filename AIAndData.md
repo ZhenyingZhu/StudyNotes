@@ -942,7 +942,7 @@ how context loss, summarization, note-taking, and reasoning replay affect outcom
 - Optimize jointly for success rate, token cost, latency, and reproducibility.
 - Use controlled experiments to compare harness configurations.
 
-Where we put focus matters
+Where we put focus matters. Need to trust it to some extend
 
 ## Agent
 
