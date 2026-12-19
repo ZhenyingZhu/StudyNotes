@@ -508,10 +508,15 @@ textarea {
   text-align: center;
 }
 
+.inventory-photo a {
+  width: 100%;
+  height: 100%;
+}
+
 .inventory-photo img {
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
 }
 
 .message {

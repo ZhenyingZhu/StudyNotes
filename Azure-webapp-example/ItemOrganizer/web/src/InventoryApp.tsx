@@ -65,6 +65,9 @@ export function InventoryApp({ api }: { api: InventoryApi }) {
   >([])
   const [analysisBusy, setAnalysisBusy] = useState(false)
   const [cropUrls, setCropUrls] = useState<Record<string, string>>({})
+  const cropItemIds = JSON.stringify(
+    items.filter((item) => item.hasCrop).map((item) => item.id),
+  )
 
   const load = useCallback(
     async (
@@ -76,7 +79,9 @@ export function InventoryApp({ api }: { api: InventoryApi }) {
         const [nextSummary, nextContainers, nextPage] = await Promise.all([
           api.getSummary(),
           api.listContainers(),
-          containerId
+          containerId === 'unassigned'
+            ? api.listItems(itemSearch, null, 'unassigned')
+            : containerId
             ? api.listContainerItems(containerId, itemSearch)
             : api.listItems(itemSearch),
         ])
@@ -118,17 +123,16 @@ export function InventoryApp({ api }: { api: InventoryApi }) {
 
     async function loadCrops() {
       const entries = await Promise.all(
-        items
-          .filter((item) => item.hasCrop)
-          .map(async (item) => {
+        (JSON.parse(cropItemIds) as string[])
+          .map(async (itemId) => {
             try {
-              const blob = await api.getItemCrop(item.id)
+              const blob = await api.getItemCrop(itemId)
               if (cancelled || typeof URL.createObjectURL !== 'function') {
                 return null
               }
               const url = URL.createObjectURL(blob)
               createdUrls.push(url)
-              return [item.id, url] as const
+              return [itemId, url] as const
             } catch (caught) {
               if (!cancelled) {
                 showError(caught, setError)
@@ -153,7 +157,7 @@ export function InventoryApp({ api }: { api: InventoryApi }) {
       cancelled = true
       createdUrls.forEach((url) => URL.revokeObjectURL(url))
     }
-  }, [api, items])
+  }, [api, cropItemIds])
 
   useEffect(() => {
     if (!analysis || !['queued', 'running'].includes(analysis.status)) {
@@ -319,7 +323,9 @@ export function InventoryApp({ api }: { api: InventoryApi }) {
 
     try {
       setLoading(true)
-      const page = selectedContainerId
+      const page = selectedContainerId === 'unassigned'
+        ? await api.listItems(search, continuationToken, 'unassigned')
+        : selectedContainerId
         ? await api.listContainerItems(
             selectedContainerId,
             search,
@@ -781,7 +787,9 @@ export function InventoryApp({ api }: { api: InventoryApi }) {
             <div>
               <p className="eyebrow">CATALOG</p>
               <h2>
-                {selectedContainerId
+                {selectedContainerId === 'unassigned'
+                  ? 'Unassigned inventory'
+                  : selectedContainerId
                   ? containers.find(
                       (container) => container.id === selectedContainerId,
                     )?.name ?? 'Container'
@@ -790,6 +798,25 @@ export function InventoryApp({ api }: { api: InventoryApi }) {
             </div>
             <span>{items.length} shown</span>
           </div>
+
+          <label className="inventory-scope">
+            Inventory filter
+            <select
+              value={selectedContainerId ?? ''}
+              onChange={(event) => {
+                setSelectedContainerId(event.target.value || null)
+                setSearch('')
+              }}
+            >
+              <option value="">All inventory</option>
+              <option value="unassigned">Unassigned</option>
+              {containers.map((container) => (
+                <option value={container.id} key={container.id}>
+                  {container.name}
+                </option>
+              ))}
+            </select>
+          </label>
 
           {selectedContainerId && (
             <button
@@ -894,10 +921,18 @@ export function InventoryApp({ api }: { api: InventoryApi }) {
                 <article className="inventory-row" key={item.id}>
                   <div className="inventory-photo">
                     {cropUrls[item.id] ? (
-                      <img
-                        src={cropUrls[item.id]}
-                        alt={`${item.name} crop`}
-                      />
+                      <a
+                        href={cropUrls[item.id]}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        aria-label={`View full-size photo for ${item.name}`}
+                        title="Open full-size photo"
+                      >
+                        <img
+                          src={cropUrls[item.id]}
+                          alt={`${item.name} crop`}
+                        />
+                      </a>
                     ) : (
                       <span aria-hidden="true">No photo</span>
                     )}

@@ -140,6 +140,7 @@ export interface InventoryApi {
   listItems(
     search?: string,
     continuationToken?: string | null,
+    assignmentStatus?: InventoryItem['assignmentStatus'],
   ): Promise<Page<InventoryItem>>
   listContainerItems(
     containerId: string,
@@ -205,13 +206,20 @@ export class HttpInventoryApi implements InventoryApi {
     return page.items
   }
 
-  listItems(search = '', continuationToken?: string | null) {
+  listItems(
+    search = '',
+    continuationToken?: string | null,
+    assignmentStatus?: InventoryItem['assignmentStatus'],
+  ) {
     const query = new URLSearchParams({ pageSize: '100' })
     if (search.trim()) {
       query.set('search', search.trim())
     }
     if (continuationToken) {
       query.set('continuationToken', continuationToken)
+    }
+    if (assignmentStatus) {
+      query.set('assignmentStatus', assignmentStatus)
     }
     return this.request<Page<InventoryItem>>(`/api/v1/items?${query}`)
   }

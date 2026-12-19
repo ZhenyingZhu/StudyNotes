@@ -211,6 +211,36 @@ test('searches inventory and assigns an item', async () => {
   )
 })
 
+test('filters unassigned inventory across search and pagination', async () => {
+  const user = userEvent.setup()
+  const api = createApi()
+  vi.mocked(api.listItems).mockImplementation(async (_search, token, status) => ({
+    items: status === 'unassigned'
+      ? [{ ...item, id: token ? 'item-2' : item.id, name: token ? 'Cable' : item.name }]
+      : [item],
+    continuationToken: status === 'unassigned' && !token ? 'next-page' : null,
+  }))
+  render(<InventoryApp api={api} />)
+
+  await screen.findByText('Tape')
+  await user.selectOptions(screen.getByLabelText('Inventory filter'), 'unassigned')
+  await screen.findByRole('heading', { name: 'Unassigned inventory' })
+  await waitFor(() =>
+    expect(api.listItems).toHaveBeenCalledWith('', null, 'unassigned'),
+  )
+  await user.type(screen.getByLabelText('Search inventory'), 'tape')
+  await user.click(screen.getByRole('button', { name: 'Search' }))
+  await waitFor(() =>
+    expect(api.listItems).toHaveBeenCalledWith('tape', null, 'unassigned'),
+  )
+  await user.click(await screen.findByRole('button', { name: 'Load 100 more' }))
+  await screen.findByText('Cable')
+  expect(api.listItems).toHaveBeenCalledWith('tape', 'next-page', 'unassigned')
+  await user.selectOptions(screen.getByLabelText('Inventory filter'), '')
+  await screen.findByRole('heading', { name: 'All inventory' })
+  await waitFor(() => expect(api.listItems).toHaveBeenLastCalledWith(''))
+})
+
 test('opens a container-specific inventory view', async () => {
   const user = userEvent.setup()
   const api = createApi()
@@ -499,6 +529,41 @@ test('displays a confirmed crop in inventory', async () => {
   )
   expect(api.getItemCrop).toHaveBeenCalledWith('item-1')
   expect(createObjectUrl).toHaveBeenCalled()
+  expect(
+    screen.getByRole('link', { name: 'View full-size photo for Tape' }),
+  ).toHaveAttribute('href', 'blob:crop')
+  expect(
+    screen.getByRole('link', { name: 'View full-size photo for Tape' }),
+  ).toHaveAttribute('target', '_blank')
+})
+
+test('keeps the crop visible when an item is unassigned in all inventory', async () => {
+  const user = userEvent.setup()
+  const api = createApi()
+  const assigned = {
+    ...item,
+    hasCrop: true,
+    containerId: container.id,
+    assignmentStatus: 'confirmed' as const,
+  }
+  vi.mocked(api.listItems)
+    .mockResolvedValueOnce({ items: [assigned], continuationToken: null })
+    .mockResolvedValue({
+      items: [{ ...assigned, containerId: null, assignmentStatus: 'unassigned' }],
+      continuationToken: null,
+    })
+  render(<InventoryApp api={api} />)
+
+  await screen.findByAltText('Tape crop')
+  await user.selectOptions(screen.getByLabelText('Container for Tape'), '')
+  expect(await screen.findByRole('status')).toHaveTextContent('Item unassigned.')
+  await waitFor(() =>
+    expect(screen.getByLabelText('Container for Tape')).toHaveValue(''),
+  )
+  expect(screen.getByAltText('Tape crop')).toHaveAttribute('src', 'blob:photo')
+  expect(api.unassignItem).toHaveBeenCalledWith(item.id)
+  expect(api.getItemCrop).toHaveBeenCalledTimes(1)
+  expect(URL.revokeObjectURL).not.toHaveBeenCalled()
 })
 
 test('rejects a false-positive detection before inventory creation', async () => {
