@@ -944,6 +944,15 @@ how context loss, summarization, note-taking, and reasoning replay affect outcom
 
 Where we put focus matters. Need to trust it to some extend. Should we put a period of observation before making decisions?
 
+Components
+
+- Scheduler
+- collector: get the data
+- state storage
+- agent
+- notifier
+- cleanup
+
 ## Agent
 
 <https://github.com/caramaschiHG/awesome-ai-agents-2026>
