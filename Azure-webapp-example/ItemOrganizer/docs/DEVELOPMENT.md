@@ -208,12 +208,21 @@ while preserving data, use the shutdown entry point:
 .\scripts\stop-environment.ps1
 ```
 
-The Windows script runs `wsl --shutdown` after the containers stop by default.
+Default stop requires elevated PowerShell 7. After containers stop, the
+Windows script runs `wsl --shutdown` and, only on success, sets the current
+boot entry's `hypervisorlaunchtype` to `off`. Restart manually to apply.
+This prevents Hyper-V and WSL 2 from running and can disable virtualization-based
+security. Before using WSL 2 again, run
+`bcdedit.exe /set '{current}' hypervisorlaunchtype auto` as administrator
+and restart Windows. No Windows features or distributions are removed.
+
+Use `--keep-hyperv` to skip the boot change without requiring elevation.
+WSL shutdown still applies:
 This stops all WSL distributions and their processes, including unrelated
 workloads. `--distribution NAME` selects where project containers are stopped,
 not the shutdown scope. WSL shutdown is never attempted if stopping the containers fails.
 Use `--keep-wsl` to stop only project containers without explicitly terminating
-WSL or Docker. The previous `--stop-wsl` option remains accepted for compatibility.
+WSL or Docker or changing boot settings. The previous `--stop-wsl` option remains accepted for compatibility.
 No source manifest, package restore, image build or account setup is needed.
 
 On native Ubuntu, use `bash scripts/stop-environment.sh`. Both shutdown entry

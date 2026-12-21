@@ -63,6 +63,11 @@ function wsl.exe {
     Write-Output 'Simulated application output'
 }
 function Test-ItemOrganizerAdministrator { return $script:scenario -ne 'not-admin' }
+function Disable-ItemOrganizerHypervisorLaunch {
+    $script:calls.Add(@('disable-hypervisor'))
+    if ($script:scenario -eq 'boot-failure') { return 31 }
+    return 0
+}
 function Start-ItemOrganizerWslKeepAlive {
     param([string]$Distribution, [string]$ScriptPath)
     $script:calls.Add([string[]]@('keepalive', $Distribution, $ScriptPath))
@@ -174,12 +179,18 @@ try {
     Assert-Equal (Invoke-Test start-environment @('--sources', $manifest, '--detach', '--validate-only')) 0
     Assert-Equal (@($script:calls | Where-Object { $_[0] -eq 'keepalive' }).Count) 0
     Pass 'Validation does not leave a WSL keepalive process'
+    Assert-Failure stop-environment @() 'not-admin' '--keep-hyperv'
     Assert-Equal (Invoke-Test stop-environment) 0
+    Assert-Equal $script:calls[-2][0] '--shutdown'
+    Assert-Equal $script:calls[-1][0] 'disable-hypervisor'
+    Assert-Equal (Invoke-Test stop-environment @() 'boot-failure') 31
+    Pass 'Default stop requires elevation and disables hypervisor launch only after WSL shutdown'
+    Assert-Equal (Invoke-Test stop-environment @('--keep-hyperv') 'not-admin') 0
     Assert-Equal $script:calls[$script:calls.Count - 1][0] '--shutdown'
     Assert-Equal $script:calls[$script:calls.Count - 1].Count 1
-    Assert-Equal (Invoke-Test stop-environment @('--keep-wsl')) 0
+    Assert-Equal (Invoke-Test stop-environment @('--keep-wsl') 'not-admin') 0
     Assert-Equal (@($script:calls | Where-Object { $_[0] -eq '--shutdown' }).Count) 0
-    Assert-Equal (Invoke-Test stop-environment @('--distribution', 'Ubuntu-24.04') 'multiple') 0
+    Assert-Equal (Invoke-Test stop-environment @('--distribution', 'Ubuntu-24.04', '--keep-hyperv') 'multiple') 0
     $call = $script:calls[$script:calls.Count - 1]
     Assert-Equal $call[0] '--shutdown'
     Assert-Equal $call.Count 1
@@ -188,11 +199,12 @@ try {
     Assert-Equal (Invoke-Test stop-environment @('--stop-wsl', '--help')) 0
     Assert-Equal (@($script:calls | Where-Object { $_[0] -eq '--shutdown' }).Count) 0
     Assert-Equal (Invoke-Test stop-environment @('--stop-wsl')) 0
-    Assert-Equal $script:calls[$script:calls.Count - 1][0] '--shutdown'
+    Assert-Equal $script:calls[-2][0] '--shutdown'
     Pass 'Stop shuts down all WSL distributions by default; keep-wsl and help preserve WSL'
     Assert-Equal (Invoke-Test stop-environment @() 'command-failure') 23
     Assert-Equal (@($script:calls | Where-Object { $_[0] -eq '--shutdown' }).Count) 0
     Assert-Equal (Invoke-Test stop-environment @() 'shutdown-failure') 29
+    Assert-Equal $script:calls[-1][0] '--shutdown'
     Pass 'Stop preserves container-stop and WSL-shutdown failure statuses'
     Assert-Equal (Invoke-Test start-environment @('--distribution', 'Ubuntu-24.04', '--help') 'multiple') 0
     Assert-Equal $script:calls[$script:calls.Count - 1][1] 'Ubuntu-24.04'

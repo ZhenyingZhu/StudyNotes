@@ -10,7 +10,8 @@ stop_environment() (
         echo "Usage: bash scripts/stop-environment.sh"
         echo "Stops project containers without deleting containers, images, volumes or stored data."
         echo "Windows: stop-environment.ps1 runs wsl --shutdown after stopping the project."
-        echo "This stops all WSL distributions and their processes. Use --keep-wsl to leave WSL running."
+        echo "This stops all WSL distributions and disables hypervisor launch on the next manual restart (administrator required)."
+        echo "Use --keep-hyperv to preserve boot settings, or --keep-wsl to also leave WSL running."
         echo "Use --distribution NAME to select Ubuntu. --stop-wsl remains accepted for compatibility."
         exit 0 ;;
       *) fail "Unknown shutdown option $1."; exit 1 ;;

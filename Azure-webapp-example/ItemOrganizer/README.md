@@ -137,14 +137,21 @@ database/storage containers remain running. Use `--detach` to leave servers
 running after the startup command exits. Stop all local services without
 deleting stored data:
 
-On Windows:
+On Windows, use **elevated PowerShell 7** for the default stop:
 
 ```powershell
 .\scripts\stop-environment.ps1
 ```
 
 This also runs `wsl --shutdown` by default, stopping **all WSL distributions
-and their processes**, including unrelated WSL workloads.
+and their processes**, including unrelated WSL workloads. It then disables
+Windows hypervisor launch for the current boot entry on the next manual
+restart. This prevents WSL 2 and Hyper-V from running and can disable
+virtualization-based security. To restore them, run
+`bcdedit.exe /set '{current}' hypervisorlaunchtype auto` as administrator
+and restart Windows.
+
+Use `--keep-hyperv` to shut down WSL without changing boot settings.
 To stop only the project containers and leave WSL running:
 
 ```powershell
@@ -262,7 +269,7 @@ Complete the quick-start setup and package restore first. Before switching
 from mock to live mode, stop the existing services:
 
 ```powershell
-.\scripts\stop-environment.ps1
+.\scripts\stop-environment.ps1 --keep-wsl
 ```
 
 On native Ubuntu, use `bash scripts/stop-environment.sh`.
@@ -327,8 +334,8 @@ charges.** Photos and crops remain private within the application's storage
 and access controls; review the contents before sending them to the AI service.
 
 Press **Ctrl+C** in the live-startup terminal to stop its API and frontend.
-Run `.\scripts\stop-environment.ps1` to stop all project services and the
-all WSL distributions. On native Ubuntu, use
+Run `.\scripts\stop-environment.ps1 --keep-hyperv` to stop project services
+and all WSL distributions without changing boot settings. On native Ubuntu, use
 `bash scripts/stop-environment.sh` to stop project services.
 See [live startup details](docs/DEVELOPMENT.md#start-with-real-photo-identification)
 for validation-only mode and credential handling. Azure login may survive

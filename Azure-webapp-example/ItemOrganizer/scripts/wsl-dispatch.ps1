@@ -195,6 +195,11 @@ function Start-ItemOrganizerWslKeepAlive {
     }
 }
 
+function Disable-ItemOrganizerHypervisorLaunch {
+    & "$env:SystemRoot\System32\bcdedit.exe" /set '{current}' hypervisorlaunchtype off | Out-Host
+    return $LASTEXITCODE
+}
+
 function Invoke-ItemOrganizerWsl {
     param(
         [ValidateSet('start-environment', 'stop-environment', 'install-prerequisites', 'reset-and-seed', 'smoke-test', 'backup-db', 'restore-db')]
@@ -205,12 +210,15 @@ function Invoke-ItemOrganizerWsl {
     $distribution = ''
     $distributionSpecified = $false
     $stopWsl = $ScriptName -eq 'stop-environment'
+    $keepHyperV = $false
     $forwarded = [System.Collections.Generic.List[string]]::new()
     for ($index = 0; $index -lt $ScriptArguments.Count; $index++) {
         if ($ScriptArguments[$index] -eq '--stop-wsl' -and $ScriptName -eq 'stop-environment') {
             $stopWsl = $true
         } elseif ($ScriptArguments[$index] -eq '--keep-wsl' -and $ScriptName -eq 'stop-environment') {
             $stopWsl = $false
+        } elseif ($ScriptArguments[$index] -eq '--keep-hyperv' -and $ScriptName -eq 'stop-environment') {
+            $keepHyperV = $true
         } elseif ($ScriptArguments[$index] -eq '--distribution') {
             if ($distributionSpecified -or $index + 1 -ge $ScriptArguments.Count -or
                 [string]::IsNullOrWhiteSpace($ScriptArguments[$index + 1]) -or
@@ -222,6 +230,14 @@ function Invoke-ItemOrganizerWsl {
         } else {
             $forwarded.Add($ScriptArguments[$index])
         }
+    }
+
+    $disableHypervisor = $stopWsl -and -not $keepHyperV -and '--help' -notin $forwarded
+    if ($disableHypervisor) {
+        if (-not (Test-ItemOrganizerAdministrator)) {
+            throw 'Run stop-environment.ps1 in elevated PowerShell 7 to disable Hyper-V at boot, or use --keep-hyperv to leave boot settings unchanged.'
+        }
+        Write-Warning 'Stopping all WSL distributions and disabling the Windows hypervisor at next boot. This affects WSL 2, Hyper-V and virtualization-based security.'
     }
 
     if ($ScriptName -eq 'install-prerequisites' -and '--install' -in $forwarded) {
@@ -257,7 +273,17 @@ function Invoke-ItemOrganizerWsl {
     $status = $LASTEXITCODE
     if ($status -eq 0 -and $stopWsl -and '--help' -notin $forwarded) {
         & wsl.exe --shutdown | Out-Host
-        return $LASTEXITCODE
+        $status = $LASTEXITCODE
+        if ($status -ne 0 -or -not $disableHypervisor) { return $status }
+        $status = Disable-ItemOrganizerHypervisorLaunch
+        if ($status -ne 0) {
+            Write-Error 'WSL stopped, but changing hypervisor launch failed.' -ErrorAction Continue
+            return $status
+        }
+        Write-Host 'Restart Windows manually to run without the hypervisor.'
+        Write-Host "To restore WSL 2 and Hyper-V, run as administrator: bcdedit.exe /set '{current}' hypervisorlaunchtype auto"
+        Write-Host 'Then restart Windows again.'
+        return 0
     }
     if ($status -eq 0 -and $ScriptName -eq 'start-environment' -and '--detach' -in $forwarded -and
         '--validate-only' -notin $forwarded -and '--skip-application-start' -notin $forwarded -and
