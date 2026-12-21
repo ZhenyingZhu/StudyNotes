@@ -38,6 +38,8 @@ minimal WSL runtime and native Windows alternative are not implemented.
 Package-feed access and live Azure sign-in depend on your environment.
 See [PLAN.md](PLAN.md) for broader milestone status.
 
+**WARNING**: WSL 2 can largely slow down VMWare.
+
 Use PowerShell 7 or later (`pwsh`) on Windows, or native Ubuntu, with Git.
 Install PowerShell 7 separately before running the Windows scripts; Windows
 PowerShell 5.1 (`powershell.exe`) is not supported. The opt-in prerequisite
