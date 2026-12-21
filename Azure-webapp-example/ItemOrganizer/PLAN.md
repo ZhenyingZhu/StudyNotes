@@ -17,18 +17,10 @@ detections become inventory, and expose APIs for other tools.
 - Production targets Azure Static Web Apps and App Service's managed runtime,
   with Bicep infrastructure and GitHub Actions delivery.
 
-The Windows development-host approach is **under review**. The implemented
-prototype uses Linux containers through Ubuntu in WSL 2. A minimal managed
-WSL runtime without Ubuntu and a fully native Windows setup are alternatives,
-not completed replacements. Native Ubuntu remains a supported Linux target.
-Production architecture is unchanged by this development-host review.
-
-Windows 10 is also available as a development-host option through WSL 2.
-The available Windows 10 Pro host (build 19045) supports WSL 2, but its WSL
-and Virtual Machine Platform features are currently disabled and no Linux
-distribution is registered. Using this option requires hardware virtualization,
-enabling those features, installing WSL 2 and Ubuntu, restarting as needed,
-and validating the development environment; compatibility is not validation.
+The proposed [Windows backend migration](docs/design/windows-backend-migration.md)
+runs the API and frontend directly on Windows 10 with dedicated Azure
+development data services. The implemented Windows prototype still uses
+Ubuntu in WSL 2. Native Ubuntu development and production are unchanged.
 
 ## Current status
 
@@ -56,10 +48,8 @@ all frontend scopes, safe operational telemetry, dependency readiness and
 per-caller limits are implemented. Dedicated Azure identity/resource, telemetry
 delivery and alert acceptance remain open.
 
-Native Windows tools are available for the application stack, but that
-alternative has not been implemented or validated. It would require a
-Windows-compatible PostgreSQL service or external database and Azurite
-running on Windows, rather than the existing Linux service containers.
+The native Windows launcher and its Azure development profile have not
+been implemented or validated.
 
 The environment changes remain a work-in-progress checkpoint, not environment
 milestone completion. See the [latest environment status](docs/history/milestone-status.md#current-revision-status-november-29-2026)
@@ -102,6 +92,9 @@ and validation evidence live in `docs/history`, not in the designs.
 ## Delivery sequence and quality gates
 
 ### Windows launcher usability gate
+
+For the native Windows proposal, use the [migration acceptance gates](docs/design/windows-backend-migration.md#acceptance-and-cutover).
+The following WSL-specific requirements apply only to the existing prototype.
 
 `scripts\start-environment.ps1` must be the supported Windows entry point for
 building and starting the application. Users must not need to replace it with
