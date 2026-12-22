@@ -953,6 +953,8 @@ Components
 - notifier
 - cleanup
 
+Lang support: other than prompt, it can be program as well
+
 ## Agent
 
 <https://github.com/caramaschiHG/awesome-ai-agents-2026>
