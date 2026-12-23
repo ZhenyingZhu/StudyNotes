@@ -955,6 +955,8 @@ Components
 
 Lang support: other than prompt, it can be program as well
 
+The instruction to add good offline tests: Derive tests from real-world scenarios, requirements, and external contracts—never implementation logic. Test inputs must preserve what the real system actually returns. If its contract or observed behavior allows an absent field, incomplete response, or failed operation, represent that scenario faithfully. Do not invent missing fields or failures merely to exercise implementation branches
+
 ## Agent
 
 <https://github.com/caramaschiHG/awesome-ai-agents-2026>
