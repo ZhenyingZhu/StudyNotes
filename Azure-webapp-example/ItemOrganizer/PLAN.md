@@ -48,8 +48,9 @@ all frontend scopes, safe operational telemetry, dependency readiness and
 per-caller limits are implemented. Dedicated Azure identity/resource, telemetry
 delivery and alert acceptance remain open.
 
-The native Windows launcher and its Azure development profile have not
-been implemented or validated.
+The [native Windows prerequisite installer](docs/DEVELOPMENT.md#native-windows-prerequisites)
+is available but untested. The native launcher and Azure development
+profile have not been implemented.
 
 The environment changes remain a work-in-progress checkpoint, not environment
 milestone completion. See the [latest environment status](docs/history/milestone-status.md#current-revision-status-november-29-2026)
@@ -96,7 +97,7 @@ and validation evidence live in `docs/history`, not in the designs.
 For the native Windows proposal, use the [migration acceptance gates](docs/design/windows-backend-migration.md#acceptance-and-cutover).
 The following WSL-specific requirements apply only to the existing prototype.
 
-`scripts\start-environment.ps1` must be the supported Windows entry point for
+`scripts\linux_containers\start-environment.ps1` must be the supported Windows entry point for
 building and starting the application. Users must not need to replace it with
 hand-written `wsl --exec bash` commands, Linux checkout paths, or a separate
 WSL terminal to make the documented startup work.

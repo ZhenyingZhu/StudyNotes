@@ -7,7 +7,7 @@ stop_environment() (
   while (($#)); do
     case "$1" in
       --help)
-        echo "Usage: bash scripts/stop-environment.sh"
+        echo "Usage: bash scripts/linux_containers/stop-environment.sh"
         echo "Stops project containers without deleting containers, images, volumes or stored data."
         echo "Windows: stop-environment.ps1 runs wsl --shutdown after stopping the project."
         echo "This stops all WSL distributions and disables hypervisor launch on the next manual restart (administrator required)."
@@ -18,7 +18,7 @@ stop_environment() (
     esac
   done
   require_ubuntu
-  cd "$(dirname "$(dirname "$(realpath -- "${BASH_SOURCE[0]}")")")"
+  cd "$(dirname "$(dirname "$(dirname "$(realpath -- "${BASH_SOURCE[0]}")")")")"
   run "Stopping Item Organizer services" "Check Docker Engine access and docker compose status; stored data has not been deleted." \
     docker compose stop
   echo "Item Organizer services are stopped. Containers and stored data are preserved."

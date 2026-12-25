@@ -14,14 +14,14 @@ if [[ "${1:-}" == --host ]]; then
             { fail "--docker-config requires an external directory."; exit 1; }
           docker_config="$2"; shift 2 ;;
         --help)
-          echo "Usage: bash scripts/smoke-test.sh --host [--docker-config /external/docker-client]"
+          echo "Usage: bash scripts/linux_containers/smoke-test.sh --host [--docker-config /external/docker-client]"
           echo "Checks the existing workspace; never starts services or resets data."
           exit 0 ;;
         *) fail "Unknown smoke-test option $1."; exit 1 ;;
       esac
     done
     require_ubuntu
-    project_root="$(dirname "$(dirname "$(realpath -- "${BASH_SOURCE[0]}")")")"
+    project_root="$(dirname "$(dirname "$(dirname "$(realpath -- "${BASH_SOURCE[0]}")")")")"
     repository_root="$(repository_root_for "$project_root")"
     if [[ -n "$docker_config" ]]; then
       docker_config="$(realpath -- "$docker_config")"
@@ -31,7 +31,7 @@ if [[ "${1:-}" == --host ]]; then
     check_engine
     cd "$project_root"
     run "Workspace smoke test" "Start the environment first and inspect workspace/dependency health." \
-      compose exec -T workspace bash scripts/smoke-test.sh
+      compose exec -T workspace bash scripts/linux_containers/smoke-test.sh
   )
   smoke_host "$@"
   exit

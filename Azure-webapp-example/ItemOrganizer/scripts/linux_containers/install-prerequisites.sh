@@ -16,7 +16,7 @@ install_prerequisites() (
         esac
         shift 2 ;;
       --help)
-        echo "Usage: sudo bash scripts/install-prerequisites.sh --install --sources ./sources.conf"
+        echo "Usage: sudo bash scripts/linux_containers/install-prerequisites.sh --install --sources ./sources.conf"
         echo "Optional protected external files: --download-auth (netrc), --apt-auth (apt auth.conf)."
         echo "Installs/starts standard Docker Engine on Ubuntu; never grants user permissions."
         exit 0 ;;
@@ -29,7 +29,7 @@ install_prerequisites() (
   require_ubuntu
   [[ -d /run/systemd/system ]] ||
     { fail "Enable systemd through administrator-managed Ubuntu/WSL setup before installation."; exit 1; }
-  project_root="$(dirname "$(dirname "$(realpath -- "${BASH_SOURCE[0]}")")")"
+  project_root="$(dirname "$(dirname "$(dirname "$(realpath -- "${BASH_SOURCE[0]}")")")")"
   repository_root="$(repository_root_for "$project_root")"
   source_path="$(realpath -- "$source_path")"
   load_sources "$source_path"
@@ -83,7 +83,7 @@ install_prerequisites() (
   docker version
   docker compose version
   docker buildx version
-  local -a prepare=(bash "$project_root/scripts/start-environment.sh" --sources "$source_path" --prepare-workspace)
+  local -a prepare=(bash "$project_root/scripts/linux_containers/start-environment.sh" --sources "$source_path" --prepare-workspace)
   [[ -z "$download_auth" ]] || prepare+=(--download-auth "$download_auth")
   [[ -z "$apt_auth" ]] || prepare+=(--apt-auth "$apt_auth")
   run "Preparing workspace tools and NuGet credential provider" "Check configured sources and Docker build diagnostics." "${prepare[@]}"

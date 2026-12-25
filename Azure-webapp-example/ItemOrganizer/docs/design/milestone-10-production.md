@@ -57,8 +57,8 @@ application rollback from database restoration and preserve inventory.
 
 ### Local database backup and restore
 
-Maintain the existing `scripts/backup-db.ps1` / `scripts/backup-db.sh` and
-`scripts/restore-db.ps1` / `scripts/restore-db.sh` interfaces as local Compose
+Maintain the existing `scripts/linux_containers/backup-db.ps1` / `scripts/linux_containers/backup-db.sh` and
+`scripts/linux_containers/restore-db.ps1` / `scripts/linux_containers/restore-db.sh` interfaces as local Compose
 PostgreSQL recovery tools. Keep their everyday commands and safety warnings in
 the [README](../../README.md#back-up-and-restore-the-local-database).
 They support either mock or live AI mode; they do not manage Azure backups.

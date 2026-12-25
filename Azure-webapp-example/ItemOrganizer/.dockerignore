@@ -1,4 +1,6 @@
 .git
+.tools
+.cache
 .env
 web/.env.local
 **/.npmrc

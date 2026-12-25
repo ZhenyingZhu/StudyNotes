@@ -33,8 +33,10 @@ existing inventory is not automatically translated.
 
 ### Requirements
 
-The Windows scripts use Ubuntu in WSL 2 as the Docker host. The proposed
-minimal WSL runtime and native Windows alternative are not implemented.
+The quick start uses `scripts\linux_containers` with Ubuntu in WSL 2 on
+Windows. For [native Windows prerequisites](docs/DEVELOPMENT.md#native-windows-prerequisites)
+without WSL or Docker, use `scripts\windows_native` instead. Native
+application startup and Azure development resource setup are not yet provided.
 Package-feed access and live Azure sign-in depend on your environment.
 See [PLAN.md](PLAN.md) for broader milestone status.
 
@@ -84,15 +86,15 @@ administrator approval; normal startup does not install host tooling.
 PowerShell 7 on Windows (elevate only for installation):
 
 ```powershell
-pwsh -NoProfile -File .\scripts\install-prerequisites.ps1 --install --sources .\sources.conf
-pwsh -NoProfile -File .\scripts\start-environment.ps1 --sources .\sources.conf --mode mock --authenticate
+pwsh -NoProfile -File .\scripts\linux_containers\install-prerequisites.ps1 --install --sources .\sources.conf
+pwsh -NoProfile -File .\scripts\linux_containers\start-environment.ps1 --sources .\sources.conf --mode mock --authenticate
 ```
 
 For real photo identification instead of mock suggestions, configure
 [ai.conf](#enable-real-photo-identification), then run:
 
 ```powershell
-.\scripts\start-environment.ps1 --sources .\sources.conf --mode live --ai-config D:\ItemOrganizerConfig\ai.conf
+.\scripts\linux_containers\start-environment.ps1 --sources .\sources.conf --mode live --ai-config D:\ItemOrganizerConfig\ai.conf
 ```
 
 `--sources` selects package/download sources; `--ai-config` selects Azure AI
@@ -105,8 +107,8 @@ workspace container's development user. The installer never restarts Windows.
 Native Ubuntu:
 
 ```bash
-sudo bash scripts/install-prerequisites.sh --install --sources ./sources.conf
-bash scripts/start-environment.sh --sources ./sources.conf --mode mock --authenticate
+sudo bash scripts/linux_containers/install-prerequisites.sh --install --sources ./sources.conf
+bash scripts/linux_containers/start-environment.sh --sources ./sources.conf --mode mock --authenticate
 ```
 
 The bootstrap creates missing local configuration files without overwriting
@@ -140,7 +142,7 @@ deleting stored data:
 On Windows, use **elevated PowerShell 7** for the default stop:
 
 ```powershell
-.\scripts\stop-environment.ps1
+.\scripts\linux_containers\stop-environment.ps1
 ```
 
 This also runs `wsl --shutdown` by default, stopping **all WSL distributions
@@ -155,7 +157,7 @@ Use `--keep-hyperv` to shut down WSL without changing boot settings.
 To stop only the project containers and leave WSL running:
 
 ```powershell
-.\scripts\stop-environment.ps1 --keep-wsl
+.\scripts\linux_containers\stop-environment.ps1 --keep-wsl
 ```
 
 Use `--distribution NAME` when selecting a non-default eligible
@@ -164,7 +166,7 @@ Ubuntu distribution for either startup or shutdown.
 On native Ubuntu:
 
 ```bash
-bash scripts/stop-environment.sh
+bash scripts/linux_containers/stop-environment.sh
 ```
 
 Use this README for everyday install/start/stop commands.
@@ -174,13 +176,13 @@ configuration, authentication, script options, logs and troubleshooting.
 To start again with the existing workspace image:
 
 ```powershell
-.\scripts\start-environment.ps1 --sources .\sources.conf --mode mock --no-build
+.\scripts\linux_containers\start-environment.ps1 --sources .\sources.conf --mode mock --no-build
 ```
 
 Or on native Ubuntu:
 
 ```bash
-bash scripts/start-environment.sh --sources ./sources.conf --mode mock --no-build
+bash scripts/linux_containers/start-environment.sh --sources ./sources.conf --mode mock --no-build
 ```
 
 If startup fails, use the [troubleshooting guide](docs/DEVELOPMENT.md#troubleshooting-identify-the-failing-step-first)
@@ -197,19 +199,19 @@ or needs `--sources` or `--ai-config`.
 **Create a backup** from PowerShell 7 on Windows:
 
 ```powershell
-.\scripts\backup-db.ps1
+.\scripts\linux_containers\backup-db.ps1
 
 # Optional: save to an existing directory instead.
-.\scripts\backup-db.ps1 --directory "D:\ItemOrganizerBackups"
+.\scripts\linux_containers\backup-db.ps1 --directory "D:\ItemOrganizerBackups"
 ```
 
 On native Ubuntu:
 
 ```bash
-bash scripts/backup-db.sh
+bash scripts/linux_containers/backup-db.sh
 
 # Optional: save to an existing directory instead.
-bash scripts/backup-db.sh --directory "/path/to/existing/backups"
+bash scripts/linux_containers/backup-db.sh --directory "/path/to/existing/backups"
 ```
 
 The script prints the saved archive path. By default it creates the Git-ignored
@@ -232,13 +234,13 @@ Windows wrappers translate Windows file/directory paths for WSL and also accept
 PowerShell 7 on Windows:
 
 ```powershell
-.\scripts\restore-db.ps1 --file ".\backups\BACKUP_NAME.dump" --confirm
+.\scripts\linux_containers\restore-db.ps1 --file ".\backups\BACKUP_NAME.dump" --confirm
 ```
 
 Native Ubuntu:
 
 ```bash
-bash scripts/restore-db.sh --file "./backups/BACKUP_NAME.dump" --confirm
+bash scripts/linux_containers/restore-db.sh --file "./backups/BACKUP_NAME.dump" --confirm
 ```
 
 The script checks that the archive is readable and lists successfully before
@@ -269,10 +271,10 @@ Complete the quick-start setup and package restore first. Before switching
 from mock to live mode, stop the existing services:
 
 ```powershell
-.\scripts\stop-environment.ps1 --keep-wsl
+.\scripts\linux_containers\stop-environment.ps1 --keep-wsl
 ```
 
-On native Ubuntu, use `bash scripts/stop-environment.sh`.
+On native Ubuntu, use `bash scripts/linux_containers/stop-environment.sh`.
 
 You need access to an Azure OpenAI resource and a ready vision-capable model
 deployment. Copy [ai.conf.example](ai.conf.example) to your environment's
@@ -298,7 +300,7 @@ Azure AI resources. Do not put credentials in `ai.conf`. Local files named
 From PowerShell 7 on Windows:
 
 ```powershell
-.\scripts\start-environment.ps1 --sources .\sources.conf --mode live `
+.\scripts\linux_containers\start-environment.ps1 --sources .\sources.conf --mode live `
     --ai-config D:\ItemOrganizerConfig\ai.conf
 ```
 
@@ -310,7 +312,7 @@ keep the launching terminal open; no separate WSL terminal is required.
 Or from native Ubuntu:
 
 ```bash
-bash scripts/start-environment.sh \
+bash scripts/linux_containers/start-environment.sh \
     --sources ./sources.conf --mode live --no-build \
     --ai-config /path/to/ai.conf
 ```
@@ -334,9 +336,9 @@ charges.** Photos and crops remain private within the application's storage
 and access controls; review the contents before sending them to the AI service.
 
 Press **Ctrl+C** in the live-startup terminal to stop its API and frontend.
-Run `.\scripts\stop-environment.ps1 --keep-hyperv` to stop project services
+Run `.\scripts\linux_containers\stop-environment.ps1 --keep-hyperv` to stop project services
 and all WSL distributions without changing boot settings. On native Ubuntu, use
-`bash scripts/stop-environment.sh` to stop project services.
+`bash scripts/linux_containers/stop-environment.sh` to stop project services.
 See [live startup details](docs/DEVELOPMENT.md#start-with-real-photo-identification)
 for validation-only mode and credential handling. Azure login may survive
 stop/start of the same container, but is not included in images or persisted

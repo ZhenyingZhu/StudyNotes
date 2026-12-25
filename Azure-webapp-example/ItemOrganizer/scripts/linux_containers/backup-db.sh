@@ -12,14 +12,14 @@ backup_db() (
           { fail "--directory requires an existing output directory."; exit 1; }
         directory="$2"; shift 2 ;;
       --help)
-        echo "Usage: bash scripts/backup-db.sh [--directory /existing/backup-directory]"
+        echo "Usage: bash scripts/linux_containers/backup-db.sh [--directory /existing/backup-directory]"
         echo "Backs up the running local Compose PostgreSQL database; defaults to backups/."
         exit 0 ;;
       *) fail "Unknown backup option $1."; exit 1 ;;
     esac
   done
   require_ubuntu
-  project_root="$(dirname "$(dirname "$(realpath -- "${BASH_SOURCE[0]}")")")"
+  project_root="$(dirname "$(dirname "$(dirname "$(realpath -- "${BASH_SOURCE[0]}")")")")"
   umask 077
   if [[ -z "$directory" ]]; then
     directory="$project_root/backups"

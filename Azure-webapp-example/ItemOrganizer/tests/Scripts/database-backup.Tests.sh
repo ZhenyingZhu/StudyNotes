@@ -29,7 +29,7 @@ invoke() {
       fi
     }
     "$@"
-  ' bash "$project/scripts/$name.sh" "${name//-/_}" "$@" > "$temporary/output" 2>&1
+  ' bash "$project/scripts/linux_containers/$name.sh" "${name//-/_}" "$@" > "$temporary/output" 2>&1
 }
 
 pass() { passed=$((passed + 1)); echo "PASS: $1"; }

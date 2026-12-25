@@ -412,19 +412,19 @@ Check in `ai.conf.example`, not environment-specific `ai.conf` files.
 From PowerShell 7 on Windows:
 
 ```powershell
-pwsh -NoProfile -File .\scripts\install-prerequisites.ps1 --install --sources .\sources.conf
-.\scripts\start-environment.ps1 --sources .\sources.conf --mode mock
-.\scripts\smoke-test.ps1
-.\scripts\reset-and-seed.ps1 --confirm
+pwsh -NoProfile -File .\scripts\linux_containers\install-prerequisites.ps1 --install --sources .\sources.conf
+.\scripts\linux_containers\start-environment.ps1 --sources .\sources.conf --mode mock
+.\scripts\linux_containers\smoke-test.ps1
+.\scripts\linux_containers\reset-and-seed.ps1 --confirm
 ```
 
 From native Ubuntu:
 
 ```bash
-sudo bash scripts/install-prerequisites.sh --install --sources ./sources.conf
-bash scripts/start-environment.sh --sources ./sources.conf --mode mock
-bash scripts/smoke-test.sh --host
-bash scripts/reset-and-seed.sh --confirm
+sudo bash scripts/linux_containers/install-prerequisites.sh --install --sources ./sources.conf
+bash scripts/linux_containers/start-environment.sh --sources ./sources.conf --mode mock
+bash scripts/linux_containers/smoke-test.sh --host
+bash scripts/linux_containers/reset-and-seed.sh --confirm
 ```
 
 The native Ubuntu installer requires appropriate administrator invocation,

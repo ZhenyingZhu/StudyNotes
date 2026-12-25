@@ -13,7 +13,7 @@ restore_db() (
         file="$2"; shift 2 ;;
       --confirm) confirmed=true; shift ;;
       --help)
-        echo "Usage: bash scripts/restore-db.sh --file /path/backup.dump --confirm"
+        echo "Usage: bash scripts/linux_containers/restore-db.sh --file /path/backup.dump --confirm"
         echo "Replaces backed-up objects in the running local Compose PostgreSQL database."
         echo "Stop application writers first. Restore only trusted archives; they can execute SQL."
         exit 0 ;;
@@ -25,7 +25,7 @@ restore_db() (
     { fail "A nonempty readable backup is required via --file."; exit 1; }
   file="$(realpath -- "$file")"
   require_ubuntu
-  project_root="$(dirname "$(dirname "$(realpath -- "${BASH_SOURCE[0]}")")")"
+  project_root="$(dirname "$(dirname "$(dirname "$(realpath -- "${BASH_SOURCE[0]}")")")")"
   cd "$project_root"
   if ! compose exec -T postgres pg_restore --list < "$file" > /dev/null; then
     fail "Backup archive validation failed; the database was not changed."

@@ -72,6 +72,7 @@ load_sources() {
         sources["$key"]="$value"
         continue ;;
       WORKSPACE_REGISTRY|POSTGRES_REGISTRY|AZURITE_REGISTRY) ;;
+      NODE_WINDOWS_BASE_URI) continue ;;
       UBUNTU_APT_ARCHIVE_URI|UBUNTU_APT_SECURITY_URI|UBUNTU_APT_PORTS_URI|WORKSPACE_APT_URI|WORKSPACE_APT_SECURITY_URI|DOCKER_APT_URI|AZURE_CLI_APT_URI|DOCKER_SIGNING_KEY_URI|AZURE_CLI_SIGNING_KEY_URI|WSL_RELEASE_BASE_URI|UBUNTU_WSL_BASE_URI|UBUNTU_WSL_ARM64_BASE_URI|DOTNET_INSTALL_SCRIPT_URI|DOTNET_INSTALL_FEED_URI|BICEP_RELEASE_BASE_URI|PLAYWRIGHT_DOWNLOAD_HOST|NUGET_CREDENTIAL_PROVIDER_BASE_URI|NPM_CREDENTIAL_PROVIDER_REGISTRY_URI)
         value="${sources[$key]}"
         [[ "$value" =~ ^https://[a-zA-Z0-9.-]+(:[0-9]{1,5})?(/[^[:space:]@\?\#\\]*)?$ ]] ||
@@ -412,7 +413,7 @@ main() (
   local nuget_config="" npm_config="" ai_config=""
   local tenant="" endpoint="" deployment="" resource="" group="" remote_directory="" token="" stop_on_exit=false launch_pid=""
   script_path="$(realpath -- "${BASH_SOURCE[0]}")"
-  project_root="$(dirname "$(dirname "$script_path")")"
+  project_root="$(dirname "$(dirname "$(dirname "$script_path")")")"
   while (($#)); do
     case "$1" in
       --sources|--ai-config|--credentials|--download-auth|--apt-auth|--docker-config|--custom-ca|--mode|--tenant-id|--endpoint|--deployment-name|--resource-name|--resource-group)
@@ -431,7 +432,7 @@ main() (
       --prepare-workspace) prepare_workspace=true; shift ;;
       --authenticate) authenticate=true; shift ;;
       --help)
-        echo "Usage: bash scripts/start-environment.sh --sources ./sources.conf [--mode mock|live] [--no-build] [--detach]"
+        echo "Usage: bash scripts/linux_containers/start-environment.sh --sources ./sources.conf [--mode mock|live] [--no-build] [--detach]"
         echo "Native NuGet/npm files are selected by the manifest; --credentials is no longer supported."
         echo "Optional files: --download-auth (netrc), --apt-auth, --docker-config, --custom-ca."
         echo "Live options: --endpoint, --deployment-name, --resource-name, --resource-group, --tenant-id."
@@ -547,7 +548,7 @@ main() (
   run "Validating Compose configuration" "Correct .env and the Compose configuration." compose config --quiet
   run "Starting Docker services" "Inspect docker compose ps and docker compose logs --tail 50." compose up -d --wait --no-build workspace
   run "Workspace smoke test" "Inspect tool versions and PostgreSQL/Azurite container connectivity." \
-    compose exec -T workspace bash scripts/smoke-test.sh --pre-restore
+    compose exec -T workspace bash scripts/linux_containers/smoke-test.sh --pre-restore
   if [[ "$mode" == live ]]; then check_live "$validate" "$tenant" "$resource" "$group" "$deployment"; fi
   if [[ "$validate" == true || "$skip_start" == true ]]; then
     echo "Container prerequisites are valid; no package restore, migration or server startup was performed."
@@ -594,7 +595,7 @@ main() (
     "$remote_directory/sources.conf" "$remote_directory/NuGet.Config" "$remote_directory/.npmrc" "$browser" "$authenticate" < "$script_path"
   compose exec -T workspace sh -c 'rm -f -- "$1/sources.conf" "$1/NuGet.Config" "$1/.npmrc"' sh "$remote_directory"
   run "Authenticated workspace smoke test" "Inspect the pinned EF tool and workspace dependencies." \
-    compose exec -T workspace bash scripts/smoke-test.sh
+    compose exec -T workspace bash scripts/linux_containers/smoke-test.sh
   run "Applying database migrations" "Check the database connection and migration error; startup does not reset data." \
     compose exec -T workspace dotnet run --project src/ItemOrganizer.Database --no-restore -- migrate
   stop_on_exit=true
@@ -607,7 +608,7 @@ main() (
 )
 
 keep_workspace_alive() {
-  cd "$(dirname "$(dirname "$(realpath -- "${BASH_SOURCE[0]}")")")"
+  cd "$(dirname "$(dirname "$(dirname "$(realpath -- "${BASH_SOURCE[0]}")")")")"
   local container
   container="$(docker compose ps --quiet workspace)"
   [[ "$container" =~ ^[a-f0-9]{64}$ ]] ||

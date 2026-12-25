@@ -21,9 +21,32 @@ and [PLAN.md](../PLAN.md) for implementation and validation status.
 
 ## Before you start
 
-**Windows approach under review:** The Windows commands below document the
-existing Ubuntu/WSL prototype. A minimal managed WSL runtime and native
-Windows development are alternatives, neither implemented nor validated.
+### Native Windows prerequisites
+
+Use a normal PowerShell 7 session on x64 or ARM64 Windows with Git and a
+stable .NET 10 SDK. Configure the external NuGet and npm files in
+`sources.conf` as described [below](#choose-the-package-sources-for-your-environment).
+The npm feed must already allow downloading pnpm. The npm credential helper
+uses the separate bootstrap registry, not the application feed.
+
+```powershell
+pwsh -NoProfile -File .\scripts\windows_native\install-prerequisites.ps1 --install
+. .\scripts\windows_native\use-tools.ps1
+```
+
+The installer reads the project manifest by default (`--sources` overrides
+it). It stages verified Windows Node.js ZIPs from `NODE_WINDOWS_BASE_URI`,
+bundled npm, pnpm and both Azure Artifacts credential helpers under `.tools`.
+Reruns reuse the matching toolchain. If damaged, remove only its versioned
+directory and rerun. `use-tools.ps1` activates the tools and project caches
+only in the current shell; close the shell to discard those settings.
+Use the selected external `NuGet.Config` and `.npmrc` explicitly for restores.
+Install Azure CLI separately for Azure access. This setup does not sign in,
+provision Azure resources, change Windows features or launch the application.
+
+### Linux containers
+
+The remaining Windows commands document the existing Ubuntu/WSL prototype.
 See [PLAN.md](../PLAN.md) and the
 [environment design](design/development-environment.md).
 
@@ -42,13 +65,13 @@ For explicitly authorized machine provisioning only:
 PowerShell 7 on Windows, elevated:
 
 ```powershell
-pwsh -NoProfile -File .\scripts\install-prerequisites.ps1 --install --sources .\sources.conf
+pwsh -NoProfile -File .\scripts\linux_containers\install-prerequisites.ps1 --install --sources .\sources.conf
 ```
 
 Native Ubuntu:
 
 ```bash
-sudo bash scripts/install-prerequisites.sh --install --sources ./sources.conf
+sudo bash scripts/linux_containers/install-prerequisites.sh --install --sources ./sources.conf
 ```
 
 The installer targets Ubuntu, requires systemd, uses only the configured signed
@@ -184,13 +207,13 @@ native Ubuntu, not a Windows Docker Desktop context.
 ### Start with mock photo analysis
 
 ```powershell
-.\scripts\start-environment.ps1 --sources .\sources.conf --mode mock
+.\scripts\linux_containers\start-environment.ps1 --sources .\sources.conf --mode mock
 ```
 
 Or from native Ubuntu:
 
 ```bash
-bash scripts/start-environment.sh --sources ./sources.conf --mode mock
+bash scripts/linux_containers/start-environment.sh --sources ./sources.conf --mode mock
 ```
 
 Missing `.env` and `web/.env.local` are copied from examples without overwriting
@@ -205,7 +228,7 @@ after readiness while leaving the servers running. To stop project containers
 while preserving data, use the shutdown entry point:
 
 ```powershell
-.\scripts\stop-environment.ps1
+.\scripts\linux_containers\stop-environment.ps1
 ```
 
 Default stop requires elevated PowerShell 7. After containers stop, the
@@ -225,7 +248,7 @@ Use `--keep-wsl` to stop only project containers without explicitly terminating
 WSL or Docker or changing boot settings. The previous `--stop-wsl` option remains accepted for compatibility.
 No source manifest, package restore, image build or account setup is needed.
 
-On native Ubuntu, use `bash scripts/stop-environment.sh`. Both shutdown entry
+On native Ubuntu, use `bash scripts/linux_containers/stop-environment.sh`. Both shutdown entry
 points resolve the project directory themselves and accept `--help`.
 
 On Windows, detached startup also creates a hidden WSL client waiting for the
@@ -260,14 +283,14 @@ not credentials or package/download sources; keep those in their existing
 authentication mechanisms and `sources.conf`, respectively.
 
 ```powershell
-.\scripts\start-environment.ps1 --sources .\sources.conf --mode live --no-build `
+.\scripts\linux_containers\start-environment.ps1 --sources .\sources.conf --mode live --no-build `
   --ai-config D:\ItemOrganizerConfig\ai.conf
 ```
 
 Or on native Ubuntu:
 
 ```bash
-bash scripts/start-environment.sh --sources ./sources.conf --mode live --no-build \
+bash scripts/linux_containers/start-environment.sh --sources ./sources.conf --mode live --no-build \
   --ai-config /path/to/ai.conf
 ```
 
@@ -340,7 +363,7 @@ launcher first to avoid port conflicts.
 
 ```bash
 docker compose exec -T workspace dotnet run --project src/ItemOrganizer.Database --no-restore -- migrate
-bash scripts/reset-and-seed.sh --confirm
+bash scripts/linux_containers/reset-and-seed.sh --confirm
 ```
 
 **Resetting removes database data.** It requires explicit confirmation and does
@@ -555,7 +578,8 @@ explicit user review and confirmation are required before inventory creation.
 | `sources.conf` | Checked-in active manifest and absolute native configuration paths |
 | `docs/source-examples/` | Public native NuGet/npm configuration examples |
 | `.env.example`, `web/.env.example` | Application/version configuration templates |
-| `scripts/` | Installer, unified startup, explicit reset and smoke test |
+| `scripts/linux_containers/` | Installer, unified startup, explicit reset and smoke test |
+| `scripts/windows_native/` | Native Windows prerequisite installer and session activation |
 | `src/ItemOrganizer.Domain/` | Domain model/state transitions |
 | `src/ItemOrganizer.Infrastructure/` | Persistence/migrations |
 | `src/ItemOrganizer.Database/` | Migrate/reset/seed commands |

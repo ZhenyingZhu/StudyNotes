@@ -22,8 +22,8 @@ RUN --mount=type=secret,id=download_sources,required=true \
     --mount=type=secret,id=download_auth \
     --mount=type=secret,id=apt_auth \
     --mount=type=secret,id=custom_ca \
-    --mount=type=bind,source=scripts/start-environment.sh,target=/tmp/start-environment.sh \
-    --mount=type=bind,source=scripts/tool-versions.conf,target=/tmp/tool-versions.conf \
+    --mount=type=bind,source=scripts/linux_containers/start-environment.sh,target=/tmp/start-environment.sh \
+    --mount=type=bind,source=scripts/linux_containers/tool-versions.conf,target=/tmp/tool-versions.conf \
     bash -euo pipefail -c '\
     source /tmp/start-environment.sh; \
     test -n "$DOWNLOAD_SOURCES_HASH"; \
@@ -62,7 +62,7 @@ RUN --mount=type=secret,id=download_sources,required=true \
 
 RUN --mount=type=secret,id=download_sources,required=true \
     --mount=type=secret,id=download_auth \
-    --mount=type=bind,source=scripts/start-environment.sh,target=/tmp/start-environment.sh \
+    --mount=type=bind,source=scripts/linux_containers/start-environment.sh,target=/tmp/start-environment.sh \
     bash -euo pipefail -c '\
     source /tmp/start-environment.sh; \
     test -n "$DOWNLOAD_SOURCES_HASH"; \
@@ -80,8 +80,8 @@ RUN --mount=type=secret,id=download_sources,required=true \
 
 RUN --mount=type=secret,id=download_sources,required=true \
     --mount=type=secret,id=download_auth \
-    --mount=type=bind,source=scripts/start-environment.sh,target=/tmp/start-environment.sh \
-    --mount=type=bind,source=scripts/tool-versions.conf,target=/tmp/tool-versions.conf \
+    --mount=type=bind,source=scripts/linux_containers/start-environment.sh,target=/tmp/start-environment.sh \
+    --mount=type=bind,source=scripts/linux_containers/tool-versions.conf,target=/tmp/tool-versions.conf \
     bash -euo pipefail -c '\
     source /tmp/start-environment.sh; \
     test -n "$DOWNLOAD_SOURCES_HASH"; \

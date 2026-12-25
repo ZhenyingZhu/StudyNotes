@@ -3,7 +3,7 @@
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $project = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
-. (Join-Path $project 'scripts\wsl-dispatch.ps1')
+. (Join-Path $project 'scripts\linux_containers\wsl-dispatch.ps1')
 $temporary = Join-Path ([IO.Path]::GetTempPath()) ('itemorganizer-wsl-test-' + [guid]::NewGuid())
 [void][IO.Directory]::CreateDirectory($temporary)
 $manifest = Join-Path $temporary 'sources with spaces.conf'
@@ -127,13 +127,13 @@ function Assert-Failure {
 }
 
 try {
-    foreach ($file in Get-ChildItem (Join-Path $project 'scripts') -Filter '*.ps1') {
+    foreach ($file in Get-ChildItem (Join-Path $project 'scripts\linux_containers') -Filter '*.ps1') {
         $tokens = $null; $errors = $null
         [Management.Automation.Language.Parser]::ParseFile($file.FullName, [ref]$tokens, [ref]$errors) | Out-Null
         Assert-Equal $errors.Count 0
     }
     Pass 'All PowerShell entry points parse'
-    foreach ($file in Get-ChildItem (Join-Path $project 'scripts') -Filter '*.ps1') {
+    foreach ($file in Get-ChildItem (Join-Path $project 'scripts\linux_containers') -Filter '*.ps1') {
         $output = @(& powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $file.FullName 2>&1)
         if ($LASTEXITCODE -eq 0 -or ($output -join "`n") -notmatch '7\.0') {
             throw "Windows PowerShell 5.1 did not reject $($file.Name) for its version requirement."
@@ -234,7 +234,7 @@ try {
     Assert-Equal $call[3] 'root'
     $download = @($script:calls | Where-Object { $_[0] -eq 'download' })
     Assert-Equal $download.Count 1
-    $pins = Read-ItemOrganizerSettings (Join-Path $project 'scripts\tool-versions.conf')
+    $pins = Read-ItemOrganizerSettings (Join-Path $project 'scripts\linux_containers\tool-versions.conf')
     $release = $pins.UBUNTU_WSL_VERSION
     $architecture = [Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString().ToLowerInvariant()
     $expectedImage = if ($architecture -eq 'arm64') {

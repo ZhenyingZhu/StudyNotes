@@ -1,4 +1,6 @@
 # Local environment files
+/.tools/
+/.cache/
 .env
 .env.local
 .env.*.local

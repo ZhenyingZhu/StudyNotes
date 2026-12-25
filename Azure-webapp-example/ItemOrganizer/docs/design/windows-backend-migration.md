@@ -9,7 +9,7 @@ move existing data or change Windows virtualization settings as part of startup.
 ## Target experience
 
 After explicit setup and sign-in, double-click **Start Item Organizer**.
-The shortcut runs `scripts\start-environment.ps1` through PowerShell 7,
+The shortcut runs `scripts\windows_native\start-environment.ps1` through PowerShell 7,
 shows progress and opens `http://localhost:5173` only when the app is ready.
 No separate terminals, administrator prompt or manual service startup.
 If authorization expires, show the specific sign-in step instead of silently

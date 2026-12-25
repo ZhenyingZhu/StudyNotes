@@ -5,8 +5,8 @@ set -euo pipefail
 project="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 temporary="$(mktemp -d)"
 trap 'rm -rf -- "$temporary"' EXIT
-mkdir -p "$temporary/project/scripts" "$temporary/project/web" "$temporary/project/.git" "$temporary/bin" "$temporary/external"
-cp "$project/scripts/start-environment.sh" "$temporary/project/scripts/"
+mkdir -p "$temporary/project/scripts/linux_containers" "$temporary/project/web" "$temporary/project/.git" "$temporary/bin" "$temporary/external"
+cp "$project/scripts/linux_containers/start-environment.sh" "$temporary/project/scripts/linux_containers/"
 cp "$project/.env.example" "$temporary/project/.env"
 cp "$project/web/.env.example" "$temporary/project/web/.env.local"
 printf '<configuration><packageSources><clear/><add key="private" value="https://feed.example/nuget/v3/index.json"/></packageSources></configuration>\n' > "$temporary/external/NuGet.Config"
@@ -112,7 +112,7 @@ invoke() {
   : > "$TEST_CALLS"
   rm -f "$TEST_STATE"
   bash -c 'source "$1"; shift; require_ubuntu() { :; }; main "$@"' \
-    bash "$temporary/project/scripts/start-environment.sh" "$@"
+    bash "$temporary/project/scripts/linux_containers/start-environment.sh" "$@"
 }
 
 run_failure() {
@@ -146,7 +146,7 @@ for value in 'https://registry.npmjs.org/' 'mirror.example/feed' 'user:password@
   run_failure "invalid-host: $value" 'Registry POSTGRES_REGISTRY' --sources "$temporary/external/unsafe.conf"
   assert_absent "$TEST_CALLS" 'pull '
 done
-source "$project/scripts/start-environment.sh"
+source "$project/scripts/linux_containers/start-environment.sh"
 (
   external_file() { printf '%s\n' '/mnt/c/external/native config'; }
   pwsh.exe() { echo 'Unexpected Windows permission check.' >&2; return 1; }
@@ -195,7 +195,7 @@ if source_address BICEP_RELEASE_BASE_URI 0.37.4 unsupported > "$temporary/output
 assert_contains "$temporary/output" 'Unsupported artifact architecture'
 pass 'Resolution rejects missing sources, missing versions and unsupported architectures'
 (
-  source "$project/scripts/tool-versions.conf"
+  source "$project/scripts/linux_containers/tool-versions.conf"
   assert_address "https://tools.example/nuget-provider/v$NUGET_CREDENTIAL_PROVIDER_VERSION/Microsoft.linux-x64.Brokerless.NuGet.CredentialProvider.tar.gz" \
     NUGET_CREDENTIAL_PROVIDER_BASE_URI "$NUGET_CREDENTIAL_PROVIDER_VERSION" amd64
 )
@@ -363,7 +363,7 @@ for scenario in success stop-failure; do
   : > "$TEST_CALLS"
   export TEST_SCENARIO="$scenario"
   status=0
-  (cd "$temporary"; bash "$project/scripts/stop-environment.sh") > "$temporary/output" 2>&1 || status=$?
+  (cd "$temporary"; bash "$project/scripts/linux_containers/stop-environment.sh") > "$temporary/output" 2>&1 || status=$?
   if [[ "$scenario" == success ]]; then [[ "$status" == 0 ]]; else [[ "$status" == 17 ]]; fi
   [[ "$(cat "$TEST_CALLS")" == 'compose stop' ]]
   pass "Shutdown stops only project containers without removing data: $scenario"
@@ -371,7 +371,7 @@ done
 for option in --help --unknown; do
   : > "$TEST_CALLS"
   status=0
-  bash "$project/scripts/stop-environment.sh" "$option" > "$temporary/output" 2>&1 || status=$?
+  bash "$project/scripts/linux_containers/stop-environment.sh" "$option" > "$temporary/output" 2>&1 || status=$?
   if [[ "$option" == --help ]]; then [[ "$status" == 0 ]]; else [[ "$status" != 0 ]]; fi
   [[ ! -s "$TEST_CALLS" ]]
   pass "Shutdown does not touch Docker for $option"
@@ -381,7 +381,7 @@ for scenario in success missing-workspace keepalive-failure; do
   : > "$TEST_CALLS"
   export TEST_SCENARIO="$scenario"
   status=0
-  bash "$project/scripts/start-environment.sh" --internal-keepalive > "$temporary/output" 2>&1 || status=$?
+  bash "$project/scripts/linux_containers/start-environment.sh" --internal-keepalive > "$temporary/output" 2>&1 || status=$?
   if [[ "$scenario" == success ]]; then
     [[ "$status" == 0 ]]
     assert_contains "$TEST_CALLS" 'wait '
@@ -440,7 +440,7 @@ for scenario in success backend-failure frontend-failure npm-auth-failure public
   status=0
   HOME="$temporary/home" NPM_CONFIG_REGISTRY=https://ignored.example.invalid/ \
     bash -c 'source "$1"; cd "$2"; restore_packages "$3" "$4" "$5" false' \
-    bash "$project/scripts/start-environment.sh" "$temporary/project" "$source_file" \
+    bash "$project/scripts/linux_containers/start-environment.sh" "$temporary/project" "$source_file" \
     "$temporary/external/NuGet.Config" "$temporary/external/.npmrc" > "$temporary/output" 2>&1 || status=$?
   if [[ "$scenario" == success || "$scenario" == public-npm ]]; then [[ "$status" == 0 ]]; else [[ "$status" != 0 ]]; fi
   [[ ! -f "$temporary/home/.npmrc" && ! -f "$temporary/home/.nuget/NuGet/NuGet.Config" ]]
@@ -476,13 +476,13 @@ export TEST_SCENARIO=success
 (
   cd "$temporary/project"
   HOME="$temporary/home" bash -s -- --internal-restore "$source_file" \
-    "$temporary/external/NuGet.Config" "$temporary/external/.npmrc" false true < "$project/scripts/start-environment.sh"
+    "$temporary/external/NuGet.Config" "$temporary/external/.npmrc" false true < "$project/scripts/linux_containers/start-environment.sh"
 ) > "$temporary/output" 2>&1
 [[ ! -f "$temporary/home/.npmrc" ]]
 assert_contains "$TEST_CALLS" '--interactive'
 pass 'The same startup file dispatches container commands from stdin'
 
-source "$project/scripts/start-environment.sh"
+source "$project/scripts/linux_containers/start-environment.sh"
 log="$temporary/server.log"
 echo 'Synthetic server failure' > "$log"
 curl() { return 1; }
@@ -498,14 +498,14 @@ stop_owned_servers our-owner "$temporary/servers"
 [[ -f "$temporary/servers/owner" ]]
 pass 'Cleanup does not stop servers owned by another startup'
 
-if bash "$project/scripts/install-prerequisites.sh" > "$temporary/output" 2>&1; then exit 1; fi
+if bash "$project/scripts/linux_containers/install-prerequisites.sh" > "$temporary/output" 2>&1; then exit 1; fi
 assert_contains "$temporary/output" 'Host installation is opt-in'
 pass 'Installer never changes the host without explicit approval'
-if bash "$project/scripts/reset-and-seed.sh" > "$temporary/output" 2>&1; then exit 1; fi
+if bash "$project/scripts/linux_containers/reset-and-seed.sh" > "$temporary/output" 2>&1; then exit 1; fi
 assert_contains "$temporary/output" 'explicit --confirm'
 pass 'Reset requires explicit confirmation'
 
-for script in "$project"/scripts/*.sh; do bash -n "$script"; done
+for script in "$project"/scripts/linux_containers/*.sh; do bash -n "$script"; done
 awk '{sub(/\r$/, "")} /bash -euo pipefail -c / {body=1; next} body && /^    \047$/ {exit} body {print}' "$project/.devcontainer/Dockerfile" | bash -n
 pass 'All scripts and the Dockerfile build shell parse'
 echo "${passed} script regression cases passed; Docker and Azure were mocked."

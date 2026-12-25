@@ -36,16 +36,16 @@ sql() {
 }
 sql "CREATE TABLE backup_probe (id integer PRIMARY KEY, value text NOT NULL);
 INSERT INTO backup_probe VALUES (1, 'original');"
-bash "$project/scripts/backup-db.sh" --directory "$temporary"
+bash "$project/scripts/linux_containers/backup-db.sh" --directory "$temporary"
 backup="$(find "$temporary" -name '*.dump')"
 sql "UPDATE backup_probe SET value = 'changed';"
-bash "$project/scripts/restore-db.sh" --file "$backup" --confirm
+bash "$project/scripts/linux_containers/restore-db.sh" --file "$backup" --confirm
 [[ "$(sql 'SELECT value FROM backup_probe WHERE id = 1;')" == original ]]
 echo "PASS: Real PostgreSQL backup restores schema and data"
 
 sql "UPDATE backup_probe SET value = 'preserve on failure';
 CREATE VIEW extra_dependency AS SELECT * FROM backup_probe;"
-if bash "$project/scripts/restore-db.sh" --file "$backup" --confirm > "$temporary/failure.log" 2>&1; then
+if bash "$project/scripts/linux_containers/restore-db.sh" --file "$backup" --confirm > "$temporary/failure.log" 2>&1; then
   echo "Restore unexpectedly ignored a dependent object outside the archive." >&2
   exit 1
 fi

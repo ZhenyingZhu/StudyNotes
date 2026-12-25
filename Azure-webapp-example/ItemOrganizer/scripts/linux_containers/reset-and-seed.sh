@@ -12,7 +12,7 @@ reset_and_seed() (
         [[ $# -ge 2 ]] || { fail "--docker-config requires an external directory."; exit 1; }
         docker_config="$2"; shift 2 ;;
       --help)
-        echo "Usage: bash scripts/reset-and-seed.sh --confirm [--docker-config /external/docker-client]"
+        echo "Usage: bash scripts/linux_containers/reset-and-seed.sh --confirm [--docker-config /external/docker-client]"
         echo "Destructively resets the application database. Prepare the environment with startup first."
         exit 0 ;;
       *) fail "Unknown reset option $1."; exit 1 ;;
@@ -20,7 +20,7 @@ reset_and_seed() (
   done
   [[ "$confirmed" == true ]] || { fail "Database reset requires explicit --confirm."; exit 1; }
   require_ubuntu
-  project_root="$(dirname "$(dirname "$(realpath -- "${BASH_SOURCE[0]}")")")"
+  project_root="$(dirname "$(dirname "$(dirname "$(realpath -- "${BASH_SOURCE[0]}")")")")"
   repository_root="$(repository_root_for "$project_root")"
   if [[ -n "$docker_config" ]]; then
     docker_config="$(realpath -- "$docker_config")"
