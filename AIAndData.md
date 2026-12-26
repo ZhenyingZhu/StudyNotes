@@ -957,7 +957,9 @@ Lang support: other than prompt, it can be program as well
 
 The instruction to add good offline tests: Derive tests from real-world scenarios, requirements, and external contracts—never implementation logic. Test inputs must preserve what the real system actually returns. If its contract or observed behavior allows an absent field, incomplete response, or failed operation, represent that scenario faithfully. Do not invent missing fields or failures merely to exercise implementation branches
 
-In Copilot, in both agents, `/settings sessionManagementTools.enabled on`, then they can talk to each other.
+In Copilot, in both agents, `/settings sessionManagementTools.enabled on`, then they can talk to each other. `/settings askUser off` to avoid it stuck at consent
+
+
 
 ## Agent
 
